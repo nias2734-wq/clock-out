@@ -21,7 +21,7 @@ async function setup(on: On, remote: boolean, faultOf?: (op: 'read' | 'write', p
   if (remote) files.set(`${ROOT}/remote.json`, JSON.stringify({ sessionId: REMOTE }))
   on('prompt.submit', (_$, e) => ({ text: e.text }))
   on('turn.complete', () => ({ text: '' }) as never)
-  on('tool.call', { tool: ['Bash', 'PowerShell'] }, () => ({ result: { stdout: 'ran' } }) as never)   // beneath the plugin: the command ran
+  on('tool.call', { tool: ['Bash', /^PowerShell$/] }, () => ({ result: { stdout: 'ran' } }) as never)   // beneath the plugin: the command ran
   return files
 }
 

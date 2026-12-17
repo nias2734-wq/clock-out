@@ -102,7 +102,7 @@ test('a scheduled prompt that another hook drops leaves no run behind, and what 
   on('session.cwd', () => ({ value: '/home/alice/proj' }))
   files.set('/home/alice/.claude/clock-out/app-settings.json', JSON.stringify({ permission: { disallowedTools: ['Bash(git push*)'] } }))
   on('prompt.submit', (_$, e) => (e.origin.kind === 'scheduled-trigger' ? { drop: 'not now' } : { text: e.text }) as never)
-  on('tool.call', { tool: ['Bash', 'PowerShell'] }, () => ({ result: { stdout: 'ran' } }) as never)
+  on('tool.call', { tool: ['Bash', /^PowerShell$/] }, () => ({ result: { stdout: 'ran' } }) as never)
 
   await $.prompt.submit({ text: 'nightly', origin: { kind: 'scheduled-trigger' } } as never)
   expect(JSON.parse(files.get(path) ?? '{}').running).toBeUndefined()

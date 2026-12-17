@@ -114,7 +114,8 @@ export async function refusalOf($: EngineInterface, command: string): Promise<st
 const CHECK_FAILED = 'clock-out: 차단 목록을 확인하지 못해 예약 실행 중에는 이 명령을 실행하지 않습니다. 이 단계는 건너뛰고 결과에 "하지 않음" 으로 적으세요.'
 
 export function registerGuard(on: On): void {
-  on('tool.call', { tool: ['Bash', 'PowerShell'] }, async ($, e, next) => {
+  // PowerShell 은 정규식으로 씀 | 도구 이름 타입은 그 PC 에 켜진 도구로 만들어져 PowerShell 도구가 없는 PC(CI 러너)에서는 'PowerShell' 글자가 타입 오류
+  on('tool.call', { tool: ['Bash', /^PowerShell$/] }, async ($, e, next) => {
     if (!isScheduledTurn()) return next(e)
     // 검사 자체가 실패하면 실행하지 않는다 | 아래 .catch 로 넘기면 막으려던 명령이 그대로 실행됨
     const refusal = await refusalOf($, String((e as { command?: unknown }).command ?? '')).catch(() => CHECK_FAILED)
