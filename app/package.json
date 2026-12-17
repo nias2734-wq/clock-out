@@ -87,6 +87,7 @@
           "types/**/*",
           "service/**/*",
           "README.md",
+          "README.ko.md",
           "LICENSE"
         ]
       }
