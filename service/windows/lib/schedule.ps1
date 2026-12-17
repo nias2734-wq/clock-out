@@ -198,3 +198,21 @@ function Get-CronNext([string]$cron, [datetime]$from) {
     }
     return $null
 }
+
+# The running service holds this mutex, whatever path or folder it was started from
+function Get-ServiceMutexName([string]$root) { return 'ClockOutService_' + ($root.ToLowerInvariant() -replace '[\\/:]', '_') }
+function Test-ServiceRunning([string]$root) {
+    $m = $null
+    $isUp = [System.Threading.Mutex]::TryOpenExisting((Get-ServiceMutexName $root), [ref]$m)
+    if ($m) { $m.Dispose() }
+    return $isUp
+}
+
+# The service's processes: by clock-out's path; while the mutex is held and none has it, also one started by a relative path or
+# from a folder of another name. Another program's service.ps1 is not taken for it
+function Get-ServiceProcess([string]$root) {
+    $all = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -notmatch '-Once|install\.ps1' })
+    $own = @($all | Where-Object { $_.CommandLine -match 'clock-out.*[\\/]service[\\/]windows[\\/]service\.ps1' })
+    if ($own.Count -eq 0 -and (Test-ServiceRunning $root)) { $own = @($all | Where-Object { $_.CommandLine -match '(-File\s+"?(\.[\\/])?|[\\/]service[\\/]windows[\\/])service\.ps1' }) }
+    return $own
+}

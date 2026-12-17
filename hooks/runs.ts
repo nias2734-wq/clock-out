@@ -1,9 +1,10 @@
 import type { EngineInterface, On } from 'claude-code'
 
+import { syncCronList } from './jobs'
 import { matchJob, RUNS_KEPT, taskOutcomeOf } from './schema'
 import type { JobMatch, Run, SessionFile } from './schema'
 import { touchStamp, updateOwnSession } from './sessionFile'
-import { noteOrder, noticeOfRun, REPLY_MARK, sendToRemote, takeOrder } from './remote'
+import { noteOrder, noteTurn, noticeOfRun, REPLY_MARK, sendToRemote, takeOrder } from './remote'
 import { labelOf } from './overview'
 
 // A scheduled job firing is a prompt the engine submits with origin.kind 'scheduled-trigger'; the turn it starts
@@ -48,30 +49,43 @@ export function applyRunning(file: SessionFile, pending: Pending): JobMatch {
   return match
 }
 
-async function resyncCronList($: EngineInterface): Promise<void> {
-  try {
-    await $.tool.call({ tool: 'CronList' })
-  } catch {
-    // refused: the file keeps what it had
-  }
-}
-
 let scheduledTurn = false   // 지금 턴이 예약 발화로 시작됐는지   guard.ts 가 차단 목록을 이 턴에만 적용
 export const isScheduledTurn = (): boolean => scheduledTurn
+let pending: Pending | undefined   // 지금 도는 예약 발화   turn.complete 에서 비움
+export const isRunPending = (): boolean => pending !== undefined
 
 export function registerRuns(on: On): void {
-  let pending: Pending | undefined
-
   on('prompt.submit', async ($, e, next) => {
-    scheduledTurn = e.origin.kind === 'scheduled-trigger'
+    // 예약이 도는 중에 사용자가 한마디 입력해도 그 턴은 여전히 예약 실행이다   turn.complete 에서만 풀린다
+    scheduledTurn = e.origin.kind === 'scheduled-trigger' || (scheduledTurn && pending !== undefined)
     if (e.origin.kind === 'scheduled-trigger') {
       const fired: Pending = { prompt: e.text, firedAt: await $.clock.now() }
       pending = fired
       await updateOwnSession($, file => { fired.match = applyRunning(file, fired) }).catch(() => undefined)
       await touchStamp($).catch(() => undefined)
-    } else {
-      noteOrder(e.text)   // typed or pasted with the mark; the inbox marks its own submissions
+      // 다른 훅이 이 발화를 막으면 턴이 생기지 않는다 | 그대로 두면 다음에 사용자가 시킨 일이 예약 실행으로 보임
+      const forget = async () => {
+        if (pending !== fired) return
+        pending = undefined
+        scheduledTurn = false
+        await updateOwnSession($, file => { if (file.running?.firedAt === fired.firedAt) delete file.running }).catch(() => undefined)
+      }
+      try {
+        const answer = await next(e)
+        if ((answer as { drop?: unknown } | undefined)?.drop !== undefined) await forget()
+        return answer
+      } catch (err) {
+        await forget()
+        throw err
+      }
     }
+    noteOrder(e.text)   // typed or pasted with the mark; the inbox marks its own submissions
+    return next(e)
+  }).catch((_$, e, next) => next(e))
+
+  // which turn a forwarded instruction started, so its answer is not taken from another turn
+  on('turn.start', async (_$, e, next) => {
+    if (e.agentId === undefined) noteTurn(e.turnId, e.text)
     return next(e)
   }).catch((_$, e, next) => next(e))
 
@@ -93,12 +107,12 @@ export function registerRuns(on: On): void {
         delete file.running
       })
       await touchStamp($)
-      $.clock.after(CRONLIST_RESYNC_DELAY_MS, () => { void resyncCronList($) })
+      $.clock.after(CRONLIST_RESYNC_DELAY_MS, () => { void syncCronList($) })
       // the result to the remote jobs session, as the app's notify setting says
       const notice = run === undefined ? undefined : await noticeOfRun($, { ...run, title }).catch(() => undefined)
       if (notice !== undefined) await sendToRemote($, notice)
     } else if (e.agentId === undefined) {
-      const asked = takeOrder()
+      const asked = takeOrder(e.turnId)
       if (asked === undefined) return next(e)
       const said = e as { answer?: string; text?: string }
       const label = labelOf(await $.session.cwd())

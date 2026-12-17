@@ -80,7 +80,7 @@ export function createWaker(deps: WakeDeps) {
       deps.patchState(id, { lastAttemptAt: deps.now() })
       const r = await deps.attempt(s, reason, { message: opts.message, forceRemote: opts.forceRemote })
       if (r.ok) {
-        if (!r.message.startsWith('[dry run]')) { succeeded(id); deps.notice(`${s.label} · ${s.shortId} woken in the background — ${reason}`, 'info') }
+        if (r.isDryRun !== true) { succeeded(id); deps.notice(`${s.label} · ${s.shortId} woken in the background — ${reason}`, 'info') }
         return r
       }
       const failures = (deps.readState(id).failures ?? 0) + 1
@@ -91,6 +91,13 @@ export function createWaker(deps: WakeDeps) {
         deps.patchState(id, { failures, lastError, blocked, nextRetryAt: undefined })
         deps.notice(`${s.label} · ${s.shortId}: could not wake — ${blocked}. Not tried again on its own; check the login, then wake it from the panel.`, 'warn')
         return { ok: false, message: `${s.shortId}: blocked — ${blocked}` }
+      }
+      // a copy of it still runs its jobs: another try would start one more, so this waits for the person too
+      if (r.leftCopy !== undefined) {
+        const why = `a copy ${r.leftCopy} still runs its jobs; stop it with: claude stop ${r.leftCopy}`
+        deps.patchState(id, { failures, lastError: why, blocked: why, nextRetryAt: undefined })
+        deps.notice(`${s.label} · ${s.shortId}: could not wake — ${why}, then wake it from the panel.`, 'warn')
+        return { ok: false, message: `${s.shortId}: blocked — ${why}` }
       }
       // 4. quick retries used up: the scheduler tries again in 10 min
       const delay = RETRY_DELAYS_MS[i]

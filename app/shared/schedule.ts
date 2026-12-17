@@ -80,6 +80,8 @@ export type SessionView = {
   remoteUrl?: string                   // claude.ai/code address while it runs under Remote Control
   runsIn?: 'background' | 'terminal'   // where it runs now, from Claude Code's own live record (bg = closing a window or /exit does not stop it)
   liveSince?: number                   // when the running process started, from the same live record
+  isBusy?: boolean                     // a turn runs now, a scheduled job or not (the same live record's status)
+  statusAt?: number                    // when it last went busy or idle
   nextAt?: number
   jobs: JobView[]
   done: DoneView[]                     // finished in the last 7 days, newest first (doneOf)
@@ -95,6 +97,8 @@ export type DoneView = {
   at: number                           // when it fired
   jobId?: string
   prompt: string                       // the job's prompt, else the run's first 120 chars
+  title?: string                       // the job's job_mode title
+  mode?: RunMode                       // the job's own run mode
   recurring?: boolean                  // absent when the job is no longer in the file
   finishedAt?: number
   reason?: string                      // answer | aborted | refusal | error; absent for a one-shot fired without a run record
@@ -180,7 +184,7 @@ export function doneOf(file: SessionFile, now: number, clearedAt?: number): Done
   for (const r of file.runs) {
     if (r.finishedAt < since) continue
     const job = jobOf(r.jobId)
-    done.push({ at: r.firedAt, jobId: r.jobId, prompt: job?.prompt ?? r.promptHead ?? '', recurring: job?.recurring, finishedAt: r.finishedAt, reason: r.reason, taskOutcome: r.taskOutcome ?? taskOutcomeOf(r.reason), durationMs: r.durationMs, answerHead: r.answerHead })
+    done.push({ at: r.firedAt, jobId: r.jobId, prompt: job?.prompt ?? r.promptHead ?? '', title: job?.title, mode: job?.mode, recurring: job?.recurring, finishedAt: r.finishedAt, reason: r.reason, taskOutcome: r.taskOutcome ?? taskOutcomeOf(r.reason), durationMs: r.durationMs, answerHead: r.answerHead })
   }
   for (const j of file.jobs) {
     if (j.recurring || j.firedAt === undefined || j.firedAt < since || done.some(d => d.jobId === j.id)) continue

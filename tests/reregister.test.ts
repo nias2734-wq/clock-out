@@ -11,17 +11,17 @@ const NOW = 1_800_000_000_000
 const OWN = 'dddd0000-0000-4000-8000-000000000004'
 const FILE = `/home/alice/.claude/clock-out/sessions/${OWN}.json`
 
-test('selectExpiring picks live recurring jobs within the lead, once a day', async () => {
+test('selectExpiring picks live recurring jobs within the lead, and a refused one again after an hour', async () => {
   const file = emptySessionFile(OWN, '/x')
   file.jobs.push(
     { id: 'soon0001', cron: '3 21 * * *', prompt: 'a', recurring: true, createdAt: NOW - 6 * DAY - 2 * HOUR, expiresAt: NOW + 22 * HOUR },
-    { id: 'tried001', cron: '3 21 * * *', prompt: 'b', recurring: true, createdAt: 1, expiresAt: NOW + 2 * HOUR, reregisterTriedAt: NOW - HOUR },
+    { id: 'tried001', cron: '3 21 * * *', prompt: 'b', recurring: true, createdAt: 1, expiresAt: NOW + 2 * HOUR, reregisterTriedAt: NOW - HOUR / 2 },
     { id: 'later001', cron: '3 21 * * *', prompt: 'c', recurring: true, createdAt: NOW, expiresAt: NOW + 7 * DAY },
     { id: 'once0001', cron: '0 9 20 10 *', prompt: 'd', recurring: false, createdAt: 1 },
     { id: 'gone0001', cron: '3 21 * * *', prompt: 'e', recurring: true, createdAt: 1, expiresAt: NOW + HOUR, deletedAt: NOW - 1 },
   )
   expect(selectExpiring(file, NOW, 24 * HOUR).map(j => j.id)).toEqual(['soon0001'])
-  expect(selectExpiring(file, NOW + DAY, 24 * HOUR).map(j => j.id)).toEqual(['soon0001', 'tried001'])
+  expect(selectExpiring(file, NOW + HOUR, 24 * HOUR).map(j => j.id)).toEqual(['soon0001', 'tried001'])
 })
 
 function session(on: On, files: Map<string, string>): void {
@@ -196,4 +196,16 @@ test('while a renewal is blocked, /clock-out reregister deletes no other job', a
   const ran = await runCommand($, 'clock-out', 'reregister')
   expect(deleted).toEqual([])
   expect(ran.text).toContain('old00009: renewal blocked (permission mode asks)')
+})
+
+test('a renewed job keeps its title and run mode', async ($, on) => {
+  const files = new Map<string, string>()
+  files.set(FILE, fileText([{ id: 'old00001', cron: '3 21 * * *', prompt: 'nightly sync', recurring: true, createdAt: NOW - 6 * DAY - HOUR, expiresAt: NOW + 23 * HOUR, title: '주간 보고 정리', mode: 'open' }]))
+  session(on, files)
+  await mock.clock(on).set(NOW)
+  on('tool.call', { tool: 'CronDelete' }, (_$, e) => ({ result: { id: e.id } }))
+  on('tool.call', { tool: 'CronCreate' }, () => ({ result: { id: 'new00001', humanSchedule: 'x', recurring: true } }))
+  await runCommand($, 'clock-out', 'reregister')
+  const jobs = JSON.parse(files.get(FILE) ?? '{}').jobs as { id: string }[]
+  expect(jobs.find(j => j.id === 'new00001')).toMatchObject({ title: '주간 보고 정리', mode: 'open' })
 })

@@ -9,16 +9,27 @@ export type AppSettingsFile = {
   workHours?: WorkHours & { weekdays?: number[] }
   alignPing?: { enabled?: boolean; resetHours?: number[] }
   remote?: { enabled?: boolean; notify?: 'off' | 'failures' | 'all' }
-  permission?: { disallowedTools?: string[] }   // 예약 실행 턴에서만 막는 명령   "Bash(git push*)"
+  permission?: { mode?: 'work' | 'bypass'; allowedTools?: string[]; disallowedTools?: string[] }   // disallowedTools: 예약 실행 턴에서만 막는 명령   "Bash(git push*)"
+}
+
+let lastRead: AppSettingsFile | undefined   // what the last good read gave
+
+// Undefined only when there is no such file. Locked or not valid JSON: what the last good read gave, else it throws,
+// for a caller that must not take "could not be read" for "nothing is set" (guard.ts).
+export async function readAppSettingsStrict($: EngineInterface): Promise<AppSettingsFile | undefined> {
+  const path = `${(await clockOutPaths($)).root}/app-settings.json`
+  try {
+    if (!(await $.fs.exists(path))) { lastRead = undefined; return undefined }
+    const text = await $.fs.read(path)
+    if (typeof text !== 'string') throw new Error('app-settings.json is not text')
+    lastRead = JSON.parse(text.replace(/^\uFEFF/, '')) as AppSettingsFile
+    return lastRead
+  } catch (err) {
+    if (lastRead !== undefined) return lastRead
+    throw err
+  }
 }
 
 export async function readAppSettings($: EngineInterface): Promise<AppSettingsFile | undefined> {
-  try {
-    const path = `${(await clockOutPaths($)).root}/app-settings.json`
-    if (!(await $.fs.exists(path))) return undefined
-    const text = await $.fs.read(path)
-    return typeof text === 'string' ? JSON.parse(text.replace(/^﻿/, '')) as AppSettingsFile : undefined
-  } catch {
-    return undefined
-  }
+  return readAppSettingsStrict($).catch(() => undefined)
 }

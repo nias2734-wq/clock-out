@@ -149,7 +149,7 @@ export function StatusBar({ usage, settings, overview, expanded, now, version, o
           <span className={`dot ${dot}`} title={[usage.isWaiting ? `${t(lang, 'waiting')} ${usage.status.replace('waiting until ', '')}` : usage.status, fetched !== '' ? `${fetched} ${t(lang, 'refreshed')}` : ''].filter(x => x !== '').join(' · ') || 'ok'} />
           <span className="brand" title={`clock-out v${version}
 ${t(lang, 'stripMenuHint')}`}>Claude</span>
-          {settings.permission.mode === 'bypass' && <span className="pill danger" title="bypass permissions on">bypass</span>}
+          {(settings.permission.mode === 'bypass' || (settings.remote.enabled && settings.remote.permission === 'bypass')) && <span className="pill danger" title="bypass permissions on">bypass</span>}
           {usage.rows.length === 0 && <span className="muted">{usage.status || t(lang, 'loading')}</span>}
           {usage.rows.map(row => <Window key={row.key} row={row} now={now} boundaries={plan.boundaries} lang={lang} stale={stale} />)}
           <span className="cell">

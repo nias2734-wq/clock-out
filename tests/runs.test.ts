@@ -1,7 +1,8 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, mock, test } from 'claude-code/testing'
 
 import { applyRun, applyRunning } from '../hooks/runs'
 import { emptySessionFile } from '../hooks/schema'
+import { memoryFs } from './support'
 
 function fileWithJobs() {
   const file = emptySessionFile('s1', '/home/alice/proj')
@@ -89,4 +90,23 @@ test('the job is decided when the prompt fires, even if CronList moves nextFireA
   expect(file.running).toMatchObject({ jobId: 'morning1' })
   for (const j of file.jobs) j.nextFireAt = (j.nextFireAt ?? 0) + 24 * HOUR   // the next day's times
   expect(applyRun(file, { ...pending, match }, { reason: 'answer', durationMs: 1, answer: '' }, 9 * HOUR + 60_000).jobId).toBe('morning1')
+})
+
+test('a scheduled prompt that another hook drops leaves no run behind, and what the user types next is the user\'s', async ($, on) => {
+  const OWN_ID = 'cccc0000-0000-4000-8000-0000000000cc'
+  const path = `/home/alice/.claude/clock-out/sessions/${OWN_ID}.json`
+  const files = memoryFs(on)
+  mock.env(on, { HOME: '/home/alice' })
+  await mock.clock(on).set(1_800_000_000_000)
+  on('session.id', () => ({ value: OWN_ID }))
+  on('session.cwd', () => ({ value: '/home/alice/proj' }))
+  files.set('/home/alice/.claude/clock-out/app-settings.json', JSON.stringify({ permission: { disallowedTools: ['Bash(git push*)'] } }))
+  on('prompt.submit', (_$, e) => (e.origin.kind === 'scheduled-trigger' ? { drop: 'not now' } : { text: e.text }) as never)
+  on('tool.call', { tool: ['Bash', 'PowerShell'] }, () => ({ result: { stdout: 'ran' } }) as never)
+
+  await $.prompt.submit({ text: 'nightly', origin: { kind: 'scheduled-trigger' } } as never)
+  expect(JSON.parse(files.get(path) ?? '{}').running).toBeUndefined()
+  await $.prompt.submit({ text: 'push now', origin: { kind: 'user' } } as never)
+  const ran = await ($.tool.call as unknown as (i: object) => Promise<{ deny?: string }>)({ tool: 'Bash', command: 'git push' })
+  expect(ran.deny).toBeUndefined()
 })

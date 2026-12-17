@@ -154,3 +154,16 @@ describe('isPrunable', () => {
     expect(isPrunable({ ...ended, jobs: [{ ...job, recurring: false, firedAt: NOW - 2 * DAY }] }, OLD, NOW, false)).toBe(false)
   })
 })
+
+describe('a turn the person asked for (no scheduled job)', () => {
+  it('is not stopped automatically, and the idle time counts from its end', () => {
+    expect(isAutoStopDue(view({ isBusy: true }), false, CLEANUP, NOW)).toBe(false)
+    expect(idleSince(view({ statusAt: NOW - 5 * MIN }))).toBe(NOW - 5 * MIN)
+    expect(isAutoStopDue(view({ statusAt: NOW - 5 * MIN }), false, CLEANUP, NOW)).toBe(false)
+    expect(isAutoStopDue(view({ statusAt: NOW - 31 * MIN }), false, CLEANUP, NOW)).toBe(true)
+  })
+  it('asks first when it works now or when the state could not be told', () => {
+    expect(stopWarns({ isAttached: false, isBusy: true })).toEqual(['busy'])
+    expect(stopWarns({ isAttached: false, isUnknown: true })).toEqual(['unknown'])
+  })
+})

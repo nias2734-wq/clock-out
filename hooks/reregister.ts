@@ -12,7 +12,7 @@ import { readSessionFile, touchStamp, updateOwnSession } from './sessionFile'
 // the new job exists, so a session stopped in between finds it at its next start or heartbeat and re-creates the job.
 
 const CHECK_MS = 10 * 60 * 1000
-const RETRY_MS = 24 * 60 * 60 * 1000   // one attempt per job per day
+const RETRY_MS = 60 * 60 * 1000        // a refused CronDelete is tried again after this: well inside the lead before the expiry
 const BLOCKED_RETRY_MS = CHECK_MS      // a blocked renewal is tried again at most this often
 const FALLBACK_DELAY_MS = 1_000
 
@@ -57,6 +57,7 @@ async function createRenewed($: EngineInterface, r: Renewal): Promise<{ newId?: 
       const job: Job = { id: res.id, cron: r.cron, prompt: r.prompt, recurring: res.recurring, humanSchedule: res.humanSchedule, createdAt: now, nextFireAt: res.nextFireAt }
       if (res.recurring) job.expiresAt = now + WEEK_MS
       if (r.mode !== undefined) job.mode = r.mode
+      if (r.title !== undefined) job.title = r.title
       file.jobs.push(job)
     })
     return { newId: res.id, humanSchedule: res.humanSchedule }
@@ -77,7 +78,7 @@ async function createRenewed($: EngineInterface, r: Renewal): Promise<{ newId?: 
 // hands the task to the model with a prompt instead.
 async function reregisterOne($: EngineInterface, job: Job): Promise<string> {
   const now = await $.clock.now()
-  const renewal: Renewal = { oldId: job.id, cron: job.cron, prompt: job.prompt, recurring: job.recurring, ...(job.mode !== undefined ? { mode: job.mode } : {}), phase: 'intent', startedAt: now }
+  const renewal: Renewal = { oldId: job.id, cron: job.cron, prompt: job.prompt, recurring: job.recurring, ...(job.mode !== undefined ? { mode: job.mode } : {}), ...(job.title !== undefined ? { title: job.title } : {}), phase: 'intent', startedAt: now }
   await updateOwnSession($, file => {
     for (const j of file.jobs) if (j.id === job.id) j.reregisterTriedAt = now
     file.renewal = renewal

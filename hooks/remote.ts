@@ -26,6 +26,7 @@ export const REPLY_MARK = '[clock-out 응답]'
 export const NOTICE_MARK = '[clock-out]'
 
 const INBOX_POLL_MS = 15_000
+const ORDERS_KEPT = 20
 
 export type RemoteState = { sessionId?: string }   // <config>/clock-out/remote.json, written by the app
 // requests/<sessionId>.<id>.json, one file per request so a second request never overwrites the first
@@ -65,16 +66,33 @@ export async function readRemoteState($: EngineInterface): Promise<RemoteState |
 
 let posted = 0   // makes inbox file names unique within one millisecond
 
-// The forwarded instruction the current turn answers (runs.ts sends the answer back when the turn ends). Set here by
-// the inbox: a prompt this plugin submits does not pass through this plugin's own prompt.submit hook.
-let pendingOrder: string | undefined
+// Forwarded instructions not answered yet (runs.ts sends the answer back when their turn ends). Noted here by the inbox:
+// a prompt this plugin submits does not pass through this plugin's own prompt.submit hook. An instruction waits while
+// another turn runs, so the turn that starts with its text is the one that answers it, not the next one that ends.
+type Order = { text: string; head: string; turnId?: string }
+let orders: Order[] = []
+let lastTurnId: string | undefined   // the main loop's turn heard last at turn.start
+
 export function noteOrder(text: string): void {
-  if (text.trimStart().startsWith(ORDER_MARK)) pendingOrder = text.trimStart().slice(ORDER_MARK.length).replace(/\s+/g, ' ').trim().slice(0, 80)
+  const body = text.trim()
+  if (!body.startsWith(ORDER_MARK)) return
+  orders = [...orders, { text: body, head: body.slice(ORDER_MARK.length).replace(/\s+/g, ' ').trim().slice(0, 80) }].slice(-ORDERS_KEPT)
 }
-export function takeOrder(): string | undefined {
-  const order = pendingOrder
-  pendingOrder = undefined
-  return order
+// An instruction that did not enter the session
+export function dropOrder(text: string): void {
+  const i = orders.findLastIndex(o => o.text === text.trim() && o.turnId === undefined)
+  if (i >= 0) orders.splice(i, 1)
+}
+export function noteTurn(turnId: string, text: string): void {
+  lastTurnId = turnId
+  for (const o of orders) if (o.turnId === undefined && text.includes(o.text)) o.turnId = turnId
+}
+// The instructions the turn that just ended answered. A turn whose start was not heard takes the oldest one.
+export function takeOrder(turnId: string | undefined): string | undefined {
+  const isHeard = turnId !== undefined && turnId === lastTurnId
+  const mine = isHeard ? orders.filter(o => o.turnId === turnId) : orders.slice(0, 1)
+  orders = orders.filter(o => !mine.includes(o))
+  return mine.length === 0 ? undefined : mine.map(o => o.head).join(' / ')
 }
 
 // Leaves a message in a session's inbox; that session submits it to itself when it next reads the inbox
@@ -135,7 +153,6 @@ async function deliverInboxOnce($: EngineInterface): Promise<number> {
     // 3. waiting for its retry: the ones after it wait too, to keep the order
     if (message.nextTryAt !== undefined && message.nextTryAt > now) break
     await $.fs.write(path, JSON.stringify({ ...message, submittingAt: now }, null, 2))
-    const isOrder = message.text.trimStart().startsWith(ORDER_MARK)
     noteOrder(message.text)
     let error: string | undefined
     try {
@@ -146,7 +163,7 @@ async function deliverInboxOnce($: EngineInterface): Promise<number> {
     }
     // 4. submit failed: attempts, error and next try (15 s → 60 s → 5 min), failed after the 5th
     if (error !== undefined) {
-      if (isOrder) takeOrder()
+      dropOrder(message.text)
       const attempts = (message.attempts ?? 0) + 1
       const retry = attempts >= MAX_ATTEMPTS
         ? { state: 'failed' as const }

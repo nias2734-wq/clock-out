@@ -48,7 +48,7 @@ async function liveChecks(fresh: boolean): Promise<Checked> {
 
 function checkOf(s: SessionView, c: Checked): StopCheck {
   const block = stopBlock(s, isRemoteSession(s.sessionId))
-  return { block, warns: block !== undefined ? [] : stopWarns({ state: c.states.get(s.sessionId), isAttached: isAttachedTo(s, c.targets) }) }
+  return { block, warns: block !== undefined ? [] : stopWarns({ state: c.states.get(s.sessionId), isAttached: isAttachedTo(s, c.targets), isBusy: liveSessions().get(s.sessionId)?.isBusy, isUnknown: !c.ok }) }
 }
 
 // The panel's button state: no block = it can be stopped (or is not running at all); warns = the button asks first
@@ -115,6 +115,8 @@ export async function tidyDone(sessions: SessionView[], ids: readonly string[]):
   const ko = getSettings().language === 'ko'
   const targets = tidyList(sessions.filter(s => ids.includes(s.sessionId)), sessions.find(s => isRemoteSession(s.sessionId))?.sessionId)
   const c = targets.some(t => t.stop) ? await liveChecks(true) : undefined
+  // the question the person answered did not say that the state could not be told: nothing is stopped then
+  if (c?.ok === false) { log('TIDY skipped: claude agents or the process list failed'); return ko ? '세션 상태를 확인하지 못해 정리하지 않았습니다. 잠시 뒤 다시 누르세요.' : 'Not cleaned up: the state of the sessions could not be checked. Press again in a moment.' }
   const cleared: string[] = []
   let stopped = 0
   let failed = 0

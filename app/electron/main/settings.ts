@@ -1,11 +1,9 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-
 import { prunedCleared } from '@shared/schedule'
 import { DEFAULT_SETTINGS, RUN_MODES } from '@shared/types'
 import type { AppSettings, RunMode } from '@shared/types'
 
-import { readText } from './fsSafe'
+import { keepBroken, readTextIfAny, writeAtomic } from './fsSafe'
+import { log } from './log'
 import { paths } from './paths'
 
 let current: AppSettings | undefined
@@ -54,19 +52,33 @@ function mergeRunMode(saved: Partial<AppSettings['runMode']> | undefined): AppSe
 
 export function getSettings(): AppSettings {
   if (current !== undefined) return current
+  let text: string | undefined
+  // locked: the defaults for now, not remembered, so the next call reads the file again
+  try { text = readTextIfAny(paths.appSettings) } catch (err) { log(`SETTINGS read failed ${String(err)}`); return { ...DEFAULT_SETTINGS } }
   try {
     // a BOM (PowerShell's Out-File writes one) would make JSON.parse throw and silently reset every setting
-    current = merge(JSON.parse(readText(paths.appSettings).replace(/^﻿/, '')) as Partial<AppSettings>)
+    current = text === undefined ? { ...DEFAULT_SETTINGS } : merge(JSON.parse(text.replace(/^\uFEFF/, '')) as Partial<AppSettings>)
   } catch {
+    keepBroken(paths.appSettings)
+    log('SETTINGS not valid JSON: defaults in use, the old file kept as app-settings.json.broken')
     current = { ...DEFAULT_SETTINGS }
   }
   return current
 }
 
+// False while the settings file is there but cannot be read: getSettings gives the defaults then, and nothing is saved over the file
+export function canSaveSettings(): boolean {
+  getSettings()
+  return current !== undefined
+}
+
+// What is in force after the call: unchanged when it could not be saved
 export function setSettings(patch: Partial<AppSettings>): AppSettings {
-  const next = merge({ ...getSettings(), ...patch })
-  current = { ...next, doneCleared: prunedCleared(next.doneCleared, Date.now()) }
-  mkdirSync(dirname(paths.appSettings), { recursive: true })
-  writeFileSync(paths.appSettings, JSON.stringify(current, null, 2), 'utf8')
-  return current
+  const before = getSettings()
+  if (current === undefined) { log('SETTINGS not saved: the file could not be read'); return before }
+  const merged = merge({ ...before, ...patch })
+  const next = { ...merged, doneCleared: prunedCleared(merged.doneCleared, Date.now()) }
+  writeAtomic(paths.appSettings, JSON.stringify(next, null, 2))
+  current = next
+  return next
 }

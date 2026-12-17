@@ -72,6 +72,7 @@ So when you say "schedule this", Claude picks `CronCreate`, and the job silently
 
 | Claude Code | Checked by | What was checked |
 | --- | --- | --- |
+| 2.1.351 | developer, 2026-12-17 (0.16.1) | `claude plugin validate .` passes, `claude plugin test .` 92 pass, app tests 147 pass |
 | 2.1.325 | developer, 2026-11-16 (0.16.0) | `claude plugin validate .` passes, `claude plugin test .` 76 pass, app tests 122 pass |
 | 2.1.306 | developer, 2026-10-21 (0.14.0) | `claude plugin validate .` passes, `claude plugin test .` 69 pass, app tests 108 pass |
 | 2.1.304 | developer, 2026-10-20 | `claude plugin validate .` passes, `claude plugin test .` 40 pass, plugin API types + `tsc -p .` pass on a fresh clone |
@@ -443,6 +444,7 @@ Claude Code 에서 세션이 꺼져도 도는 예약은 이미 있습니다. 그
 
 | Claude Code | 확인한 사람 | 확인한 것 |
 | --- | --- | --- |
+| 2.1.351 | 개발자, 2026-12-17 (0.16.1) | `claude plugin validate .` 통과, `claude plugin test .` 92개 통과, 앱 테스트 147개 통과 |
 | 2.1.325 | 개발자, 2026-11-16 (0.16.0) | `claude plugin validate .` 통과, `claude plugin test .` 76개 통과, 앱 테스트 122개 통과 |
 | 2.1.306 | 개발자, 2026-10-21 (0.14.0) | `claude plugin validate .` 통과, `claude plugin test .` 69개 통과, 앱 테스트 108개 통과 |
 | 2.1.304 | 개발자, 2026-10-20 | `claude plugin validate .` 통과, `claude plugin test .` 40개 통과, 새 clone 에서 플러그인 API 타입 생성 + `tsc -p .` 통과 |

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 
 import { Notification } from 'electron'
 
-import { copyIdIn, permissionRecord, reviveArgs } from '@shared/revive'
+import { permissionRecord, resumedCopyIn, reviveArgs } from '@shared/revive'
 import { wasBackgroundIn } from '@shared/runMode'
 import type { SessionFile, SessionView } from '@shared/schedule'
 import type { AppSessionState } from '@shared/types'
@@ -13,6 +13,7 @@ import { captureFixture, isCapture } from './capture'
 import { exists, readText } from './fsSafe'
 import { log } from './log'
 import { paths } from './paths'
+import { liveSessions } from './schedule'
 import { getSettings } from './settings'
 
 // Wakes stopped sessions with `claude --bg --resume <id>` (one attempt; wake.ts holds the lock, retries and the scheduler).
@@ -55,9 +56,17 @@ export function readFile(sessionId: string): SessionFile | undefined {
   try { return JSON.parse(readText(join(paths.sessionsDir, `${sessionId}.json`)).replace(/^﻿/, '')) as SessionFile } catch { return undefined }
 }
 
-export type ReviveResult = { ok: boolean; message: string }
+export type ReviveResult = { isDryRun?: boolean /* nothing was started (settings revive.dryRun) */; ok: boolean; message: string }
 // One attempt: ok, or the failure with claude's output (wake.ts decides from it whether to try again)
-export type AttemptResult = ReviveResult & { output?: string; code?: number }
+export type AttemptResult = ReviveResult & { output?: string; code?: number; leftCopy?: string }   // leftCopy: a copy that still runs, so another try would add one more
+
+async function isUpWithin(sessionId: string, ms: number): Promise<boolean> {
+  for (const until = Date.now() + ms; ; ) {
+    if (liveSessions().has(sessionId)) return true
+    if (Date.now() >= until) return false
+    await new Promise(resolve => setTimeout(resolve, 500))
+  }
+}
 
 // One `claude --bg --resume` attempt; wake.ts adds the per-session lock, the retries and the attempt records.
 // message: the first message (an instruction forwarded from the remote jobs session), else the fixed check message.
@@ -76,7 +85,7 @@ export async function reviveOnce(s: SessionView, reason: string, opts: { message
   if (settings.revive.dryRun) {
     const shown = args.slice(0, -1).join(' ')
     log(`DRYRUN ${s.shortId} would run: claude ${shown} "<message>" (${reason})`)
-    return { ok: true, message: `[dry run] ${s.shortId}: claude ${shown}` }
+    return { ok: true, isDryRun: true, message: `[dry run] ${s.shortId}: claude ${shown}` }
   }
   const ran = await runClaude(args, s.cwd)
   if (ran.code !== 0) {
@@ -85,18 +94,26 @@ export async function reviveOnce(s: SessionView, reason: string, opts: { message
   }
   let note = ''
   let flagsTook = !wasBg
-  const copy = copyIdIn(ran.output)
+  const copy = resumedCopyIn(ran.output, s.sessionId)   // because of the flags, or for no reason claude tells (remote.ts, seen 2026-10-20)
   if (copy !== undefined) {
     flagsTook = false
     const stopped = await runClaude(['stop', copy], undefined)
     // a stopped copy still sits in `claude agents`: remove it like ensureRemote does
     if (stopped.code === 0) await runClaude(['rm', copy], undefined)
     note = stopped.code === 0 ? ` (a copy ${copy} was stopped and removed)` : ` (a copy ${copy} started; stop it with: claude stop ${copy})`
-    // the session had saved options after all: wake the session itself without flags, with the same message
+    log(`WAKE ${s.shortId} came up as a copy ${copy}: stop exit ${stopped.code}`)
+    // with the copy still up, waking the session too would run every job twice
+    if (stopped.code !== 0) return { ok: false, message: `${s.shortId}: claude failed after a copy${note}`, output: stopped.output, code: stopped.code, leftCopy: copy }
+    // seen 2026-10-20: the session itself came up a few seconds after its copy; resuming it again could start another copy
+    if (wasBg && opts.message === undefined && (await isUpWithin(s.sessionId, 3_000))) return { ok: true, message: `${s.shortId}: woken${note}` }
+    // wake the session itself without flags, with the same message
     const again = await runClaude(reviveArgs(s.sessionId, true, settings.permission, undefined, opts.message), s.cwd)
-    if (again.code !== 0 || copyIdIn(again.output) !== undefined) {
-      log(`WAKE ${s.shortId} failed without flags too (exit ${again.code})`)
-      return { ok: false, message: `${s.shortId}: claude failed after a copy${note}`, output: again.output, code: again.code === 0 ? 1 : again.code }
+    const second = resumedCopyIn(again.output, s.sessionId)
+    const secondStop = second !== undefined ? await runClaude(['stop', second], undefined) : undefined
+    if (second !== undefined && secondStop?.code === 0) await runClaude(['rm', second], undefined)
+    if (again.code !== 0 || second !== undefined) {
+      log(`WAKE ${s.shortId} failed without flags too (exit ${again.code}${second !== undefined ? `, copy ${second}` : ''})`)
+      return { ok: false, message: `${s.shortId}: claude failed after a copy${note}`, output: again.output, code: again.code === 0 ? 1 : again.code, leftCopy: secondStop !== undefined && secondStop.code !== 0 ? second : undefined }
     }
     note += ', woken again without flags'
   }

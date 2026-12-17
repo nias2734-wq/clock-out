@@ -50,6 +50,7 @@ export type Renewal = {
   prompt: string
   recurring: boolean
   mode?: RunMode
+  title?: string
   phase: 'intent' | 'old_removed' | 'blocked'   // before CronDelete | old job deleted by the renewal | re-creating failed
   startedAt: number
   triedAt?: number           // last recovery attempt (a blocked renewal is retried every 10 min)

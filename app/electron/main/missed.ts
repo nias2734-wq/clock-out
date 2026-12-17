@@ -42,7 +42,7 @@ export async function runMissed(sessionId: string, key: string): Promise<string>
   if (missed === undefined || view === undefined) return `no missed job ${key}`
   log(`MISSED run ${sessionId.slice(0, 8)}/${missed.jobId}`)
   const r = await wakeSession(view, `missed job ${missed.jobId}`, { message: missed.prompt })
-  if (r.ok) close(sessionId, key)
+  if (r.ok && r.isDryRun !== true) close(sessionId, key)   // a dry run started nothing: the job is still missed
   return r.message
 }
 

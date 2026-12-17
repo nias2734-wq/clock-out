@@ -42,7 +42,7 @@ export function Onboarding({ settings }: { settings: AppSettings }) {
       </ul>
       <div className="onboarding-actions">
         <button className="btn ghost" onClick={() => api.quit()}>{s.quit}</button>
-        <button className="btn primary" onClick={() => { void api.setSettings({ onboardingDone: true }).then(() => api.onboardingDone()) }}>{s.ok}</button>
+        <button className="btn primary" onClick={() => { void api.setSettings({ onboardingDone: true }).catch(() => undefined).then(() => api.onboardingDone()) }}>{s.ok}</button>
       </div>
     </div>
   )

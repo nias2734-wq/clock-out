@@ -4,6 +4,29 @@ One version for the plugin and the desktop app. `node scripts/version.js <x.y.z>
 `node scripts/version.js --check` verifies it. Each release is tagged `v<x.y.z>`.
 Versioning: **minor** for new features, **patch** for fixes only.
 
+## 0.16.1 (2026-12-17)
+
+Fixes only. A full review of the code found them; each one was checked by a second reviewer (Codex) before it was changed, and the fixes were reviewed once more.
+
+- **Blocked tools could be passed by writing the command another way** (`git -C <dir> push`, `(git push)`, `rm -fr`, `Remove-Item -Recurse -Force`, `bash -c "git push"`), by a message typed while the scheduled job was still running, or when the check itself failed. All three are refused now.
+- The block list also sees a command inside `if … then`, a loop, `{ … }`, `timeout`, `sudo -u`, `xargs`, `find -exec` or a continued line, and the last list read applies while the settings file cannot be read.
+- **A first wake from `/clock-out revive` or the background service always used bypass.** It now follows the permission chosen in the app; without one it runs in work mode.
+- **A session could stay marked as running a job** after its process died, so instructions were never delivered to it and it was never cleaned up. The mark is closed at the next start.
+- **A file locked for a moment, or written with a BOM, was taken for an empty one and written over** (session files, app-state.json, app-settings.json). It is read again, and a broken file is kept as `<name>.broken`.
+- **The next run of a recurring job stayed at the past time** after it fired; a job renewed before its expiry lost its title; a refused renewal waited a day, now an hour.
+- **Automatic cleanup could stop a session working on something you typed.** Any turn counts now, and the panel asks first when the session works or its state cannot be told.
+- **The remote jobs session**: one that failed to stop, or came up after it was turned off, is stopped until it is gone; a slow start no longer leads to a second session; each answer goes back to the instruction it belongs to; bypass for it asks first, and the text no longer says that the blocked list applies there.
+- **A pid that Windows gave to another program** is no longer taken for a running session, and never ended.
+- **A wake that came up as a copy** is put right: the copy is stopped and the session itself is woken.
+- **Dry run** no longer stops a session or closes a missed job.
+- **A job that failed within a second** (for example at a usage limit) showed nothing; a failed job now gives a notice.
+- **The status bar** keeps its place on a second screen, and the folded badge at the right edge.
+- The app run from source no longer registers itself to start with Windows; installing or removing the background service no longer ends other programs whose script is named `service.ps1`.
+- **A setting that could not be saved** (the file locked or read-only) showed as saved. The app now says so and the panel goes back to the saved value.
+- **A locked `remote.json` or session file** no longer loses the change: it is kept and written at the next chance.
+- The background service is found even when it was started with a relative path, and on macOS / Linux the wake script passes the allowed tools too (needs `jq`).
+- Tests: plugin 76 → 92, app 122 → 147.
+
 ## 0.16.0 (2026-11-16)
 
 - **Fixed: the app's memory grew by about 2.8 GB a day** (12 GB after 105 hours). In Electron 33.4.11 (Node 20.18.3) `readFileSync(path, 'utf8')` and `existsSync(path)` keep about 190 bytes of native memory on every call (18 MB per 100,000 calls, measured), and the app made over 300 such calls a second. It now reads a Buffer and decodes it, and checks a path with `statSync`; neither grows. A build with the fix stayed at 87 MB over 20 minutes.

@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path'
 import { BrowserWindow, Menu, Tray, app, clipboard, ipcMain, nativeImage, nativeTheme, powerMonitor, screen, shell } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 
+import { clampInto } from '@shared/place'
 import { remoteIsOn } from '@shared/schedule'
 import type { Overview } from '@shared/schedule'
 import type { AppSettings, SetupFix } from '@shared/types'
@@ -22,7 +23,7 @@ import { onRemoteSettings, openMonitor, remoteView, startRemote } from './remote
 import { checkRuns, startRunWatch } from './runWatch'
 import { autoCleanup, clearSession, startPrune, stopCheck, stopIfDone, tidyDone } from './cleanup'
 import { buildOverview, currentOverview, setRemoteProvider, setRemoteSessionProvider, toggleHide, watchSchedule } from './schedule'
-import { getSettings, setSettings } from './settings'
+import { canSaveSettings, getSettings, setSettings } from './settings'
 import { bundledPluginDir, checkSetup, runFix } from './setup'
 import { startUpdateCheck } from './updates'
 import { currentUsage, fetchUsage, retryAfterFailure } from './usage'
@@ -34,10 +35,14 @@ const STRIP_HEIGHT = 32
 const PANEL_WIDTH = 1000      // the jobs panel's width (narrower screens: the work area minus a margin)
 const PANEL_GAP = 4           // space between the bar and the panel under it
 const STRIP_WIDTH = 720   // first size; the renderer then asks for its content width (strip:width)
+const BADGE_WIDTH = 126      // first size of the folded badge
 const STRIP_MIN_WIDTH = 48   // the folded badge is 126 px wide (grip, dot, 5-hour %, job count: measured)
 const USAGE_INTERVAL_MS = 5 * 60 * 1000
 const USAGE_RETRY_MS = 60_000          // one more try after a failed fetch
 const USAGE_RESUME_DELAY_MS = 10_000   // after a wake from sleep
+
+// a run from source would register node_modules' bare electron.exe, which opens an empty Electron at every login
+const OWNS_AUTOSTART = SHOT_DIR === undefined && app.isPackaged
 
 let tray: Tray | undefined
 let strip: BrowserWindow | undefined
@@ -167,11 +172,13 @@ async function shot(win: BrowserWindow, name: string): Promise<void> {
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))
 
-function placeInsideScreen(x: number | undefined, y: number | undefined): { x: number; y: number } {
-  const area = screen.getPrimaryDisplay().workArea
-  const nx = x === undefined ? area.x + area.width - STRIP_WIDTH - 16 : Math.min(Math.max(x, area.x), area.x + area.width - STRIP_WIDTH)
-  const ny = y === undefined ? area.y + 8 : Math.min(Math.max(y, area.y), area.y + area.height - STRIP_HEIGHT)
-  return { x: nx, y: ny }
+// The saved position, on the screen it was saved on (a screen that is gone: the nearest one left); none saved: top right of the main one
+function placeInsideScreen(x: number | undefined, y: number | undefined, width: number): { x: number; y: number } {
+  if (x === undefined || y === undefined) {
+    const area = screen.getPrimaryDisplay().workArea
+    return { x: area.x + area.width - width - 16, y: area.y + 8 }
+  }
+  return clampInto(screen.getDisplayMatching({ x, y, width, height: STRIP_HEIGHT }).workArea, x, y, width, STRIP_HEIGHT)
 }
 
 const lockedWebPreferences = {
@@ -198,9 +205,10 @@ function keepStripOnTop(why: string): void {
 
 function createStrip(): BrowserWindow {
   const settings = getSettings()
-  const { x, y } = placeInsideScreen(settings.statusBar.x, settings.statusBar.y)
+  const width = settings.statusBar.collapsed === true ? BADGE_WIDTH : STRIP_WIDTH
+  const { x, y } = placeInsideScreen(settings.statusBar.x, settings.statusBar.y, width)
   const win = new BrowserWindow({
-    x, y, width: STRIP_WIDTH, height: STRIP_HEIGHT,
+    x, y, width, height: STRIP_HEIGHT,
     // transparent: Windows keeps an opaque frameless window at least 39 px tall, which left a 7 px band under the 32 px bar
     frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: true,
     minimizable: false, maximizable: false, fullscreenable: false, hasShadow: false,
@@ -211,7 +219,7 @@ function createStrip(): BrowserWindow {
   win.setAlwaysOnTop(true, 'screen-saver')
   win.on('show', () => keepStripOnTop('show'))
   win.on('blur', () => keepStripOnTop('blur'))
-  fitStripShape(win, STRIP_WIDTH)
+  fitStripShape(win, width)
   // during a strip:drag the position is saved once at the end, not on every step
   win.on('moved', () => { if (dragFrom === undefined) saveStripPosition(win) })
   loadView(win, 'strip')
@@ -360,9 +368,19 @@ function registerIpc(): void {
   ipcMain.handle('settings:get', () => getSettings())
   ipcMain.handle('settings:set', (_e, patch: Partial<AppSettings>) => {
     const before = getSettings()
-    const next = setSettings(patch)
+    let next = before
+    try {
+      if (!canSaveSettings()) throw new Error('app-settings.json could not be read')
+      next = setSettings(patch)
+    } catch (err) {
+      // not saved: say so, and put every window back to what is in force (the page already shows the new choice)
+      log(`SETTINGS not saved ${String(err)}`)
+      notice(before.language === 'ko' ? '설정을 저장하지 못했습니다. 다른 프로그램이 설정 파일을 쓰고 있을 수 있으니 잠시 뒤 다시 바꿔 주세요.' : 'The setting was not saved; another program may be using the settings file. Change it again in a moment.', 'warn')
+      for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('settings', before)
+      throw err   // the page that asked puts its own choice back too
+    }
     onRemoteSettings(before, next)
-    if (SHOT_DIR === undefined) app.setLoginItemSettings({ openAtLogin: next.launchAtLogin })
+    if (OWNS_AUTOSTART) app.setLoginItemSettings({ openAtLogin: next.launchAtLogin })
     if (patch.theme !== undefined) applyTheme()
     if (patch.language !== undefined) setTrayMenu()
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('settings', next)
@@ -443,7 +461,7 @@ function registerIpc(): void {
   })
   ipcMain.on('strip:width', (_e, width: number) => {
     if (strip === undefined || strip.isDestroyed() || !Number.isFinite(width)) return
-    const area = screen.getPrimaryDisplay().workArea
+    const area = screen.getDisplayMatching(strip.getBounds()).workArea   // the screen the bar is on
     const w = Math.min(Math.max(Math.ceil(width), STRIP_MIN_WIDTH), area.width)
     if (w === strip.getBounds().width) return   // the bar asks on every redraw; nothing to do at the same width
     const [x = 0, y = 0] = strip.getPosition()
@@ -614,7 +632,7 @@ if (SHOT_DIR !== undefined && ((process.env.CLAUDE_CONFIG_DIR ?? '') === '' || r
       void (target === undefined ? Promise.resolve({ ok: false, message: 'no such session' }) : wakeSession(target, 'dev')).then(r => { log(`DEVREVIVE ${r.message}`); app.quit() })
     }
     // capture mode leaves the Windows autostart entry of the installed app alone
-    if (SHOT_DIR === undefined) app.setLoginItemSettings({ openAtLogin: getSettings().launchAtLogin })
+    if (OWNS_AUTOSTART && canSaveSettings()) app.setLoginItemSettings({ openAtLogin: getSettings().launchAtLogin })
   }).catch(err => { log(`START failed ${String(err)}`); app.quit() })
   app.on('window-all-closed', () => { /* tray app: stay alive without windows */ })
   app.on('before-quit', () => log(`EXIT pid=${process.pid}`))

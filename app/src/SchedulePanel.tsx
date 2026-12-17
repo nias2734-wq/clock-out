@@ -79,7 +79,7 @@ function ModePicker({ s, settings }: { s: SessionView; settings: AppSettings }) 
   const choose = (mode: RunMode | undefined) => {
     const sessions = { ...settings.runMode.sessions }
     if (mode === undefined) delete sessions[s.sessionId]; else sessions[s.sessionId] = mode
-    void api.setSettings({ runMode: { ...settings.runMode, sessions } })
+    void api.setSettings({ runMode: { ...settings.runMode, sessions } }).catch(() => undefined)
   }
   return (
     <div className="card-head">
@@ -97,7 +97,7 @@ function ModePicker({ s, settings }: { s: SessionView; settings: AppSettings }) 
 }
 
 const BLOCK_KEY = { terminal: 'stopBlockTerminal', remote: 'stopBlockRemote', running: 'stopBlockRunning' } as const
-const WARN_KEY = { blocked: 'stopWarnBlocked', attached: 'stopWarnAttached' } as const
+const WARN_KEY = { blocked: 'stopWarnBlocked', attached: 'stopWarnAttached', busy: 'stopWarnBusy', unknown: 'stopWarnUnknown' } as const
 
 // The main process's answer for the stop and clean-up buttons: it asks claude agents and the attach windows (cleanup.ts).
 // enabled = false skips the commands (a session that will not be stopped). again() asks once more after a press.

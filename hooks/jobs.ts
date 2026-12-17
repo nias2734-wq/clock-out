@@ -175,10 +175,14 @@ export function registerJobs(on: On): void {
   }).catch((_$, e, next) => next(e))   // 기록 중 실패해도 도구 호출 결과는 그대로 흘려보낸다
 }
 
+const REBUILT_EXPIRY_MS = 3 * 60 * 60 * 1000
+
 export type ListedJob = { id: string; cron: string; prompt: string; recurring?: boolean; humanSchedule?: string; nextFireAt?: number }
 
 // Syncs the session file to a CronList answer. Called by the hook above and by heartbeat.ts, whose timer call does
 // not pass through this plugin's own tool.call hooks (as the test kit shows).
+// A file without startedAt was broken or deleted and made again (heartbeat.ts), so a job it does not know may be up to 7 days
+// old: its expiry is put close, and reregister.ts renews it at its next check instead of trusting a date that may be too late.
 export async function recordCronList($: EngineInterface, listed: readonly ListedJob[]): Promise<void> {
   const now = await $.clock.now()
   let changed = false
@@ -190,7 +194,7 @@ export async function recordCronList($: EngineInterface, listed: readonly Listed
       if (known === undefined) {
         const recurring = l.recurring !== false
         const job: Job = { id: l.id, cron: l.cron, prompt: l.prompt, recurring, humanSchedule: l.humanSchedule, createdAt: now, nextFireAt: l.nextFireAt }
-        if (recurring) job.expiresAt = now + WEEK_MS
+        if (recurring) job.expiresAt = now + (file.startedAt === undefined ? REBUILT_EXPIRY_MS : WEEK_MS)
         file.jobs.push(job)
         changed = true
       } else {
@@ -206,4 +210,15 @@ export async function recordCronList($: EngineInterface, listed: readonly Listed
     }
   })
   if (changed) await touchStamp($)
+}
+
+// Asks CronList and records the answer, for timers: a call from a timer does not pass through the CronList hook above,
+// so calling the tool alone leaves the file (nextFireAt of a recurring job) as it was.
+export async function syncCronList($: EngineInterface): Promise<void> {
+  try {
+    const listed = await $.tool.call({ tool: 'CronList' })
+    if (listed.deny === undefined && listed.isError !== true && listed.result !== undefined) await recordCronList($, listed.result.jobs)
+  } catch {
+    // refused or unavailable: the file keeps what it had
+  }
 }

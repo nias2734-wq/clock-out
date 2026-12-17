@@ -10,11 +10,12 @@ import type { AppSettings } from './types'
 export type StopBlock = 'terminal' | 'remote' | 'running'
 
 // What the button asks about before stopping (the automatic cleanup skips them): blocked = waits for the person's answer
-// | attached = a `claude attach` window is open and loses its session
-export type StopWarn = 'blocked' | 'attached'
+// | attached = a `claude attach` window is open and loses its session | busy = a turn the person asked for is going on
+// | unknown = the commands that tell these failed
+export type StopWarn = 'blocked' | 'attached' | 'busy' | 'unknown'
 
 // What only the commands can tell: `claude agents` state and whether an attach window is open (undefined = not asked yet)
-export type LiveCheck = { state?: string; isAttached: boolean }
+export type LiveCheck = { state?: string; isAttached: boolean; isBusy?: boolean; isUnknown?: boolean }
 
 // The panel's answer for one session: block = cannot be stopped; warns = ask first
 export type StopCheck = { block?: StopBlock; warns: StopWarn[] }
@@ -32,6 +33,8 @@ export function stopWarns(check: LiveCheck): StopWarn[] {
   const warns: StopWarn[] = []
   if (check.state === 'blocked') warns.push('blocked')
   if (check.isAttached) warns.push('attached')
+  if (check.isBusy === true) warns.push('busy')
+  if (check.isUnknown === true) warns.push('unknown')
   return warns
 }
 
@@ -76,11 +79,12 @@ export function isAttachedTo(s: Pick<SessionView, 'sessionId' | 'name'>, targets
 }
 
 // When the session last did something: the end of its newest run (or the fire time of a one-shot without a run record),
-// else when this process started. bgSince is the first background start ever and the heartbeat is refreshed all the time
+// when it last went busy or idle (any turn, not only scheduled ones), else when this process started. bgSince is the first background start ever and the heartbeat is refreshed all the time
 // it runs, so neither tells how long it has been idle.
-export function idleSince(s: Pick<SessionView, 'done' | 'liveSince'>): number | undefined {
+export function idleSince(s: Pick<SessionView, 'done' | 'liveSince' | 'statusAt'>): number | undefined {
   const times = s.done.map(d => d.finishedAt ?? d.at)
   if (s.liveSince !== undefined) times.push(s.liveSince)
+  if (s.statusAt !== undefined) times.push(s.statusAt)
   return times.length === 0 ? undefined : Math.max(...times)
 }
 
@@ -88,7 +92,7 @@ export function idleSince(s: Pick<SessionView, 'done' | 'liveSince'>): number | 
 // daily sweep woke it on purpose), idle for idleMinutes. One under Remote Control is left alone: the person may still
 // talk to it from the phone, and nothing would wake it again.
 export function isAutoStopDue(s: SessionView, isRemote: boolean, cleanup: AppSettings['cleanup'], now: number): boolean {
-  if (!cleanup.auto || !s.isAlive || stopBlock(s, isRemote) !== undefined || s.remoteUrl !== undefined) return false
+  if (!cleanup.auto || !s.isAlive || stopBlock(s, isRemote) !== undefined || s.remoteUrl !== undefined || s.isBusy === true) return false
   if (s.jobs.some(j => !j.isDismissed)) return false
   const since = idleSince(s)
   return since !== undefined && now - since >= cleanup.idleMinutes * 60_000

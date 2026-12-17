@@ -145,3 +145,13 @@ describe('mayAutoWake and blockingReason', () => {
     expect(jittered(5_000, 1)).toBe(6_000)
   })
 })
+
+describe('a copy that could not be stopped', () => {
+  it('is not followed by another try, which would start one more; the scheduler leaves the session to the person', async () => {
+    const { waker, calls, state } = fake([{ ...fail('stop failed'), leftCopy: 'dddd9999' }])
+    expect((await waker.wake(S, 'test')).ok).toBe(false)
+    expect(calls.attempts).toBe(1)
+    expect(calls.notices[0]).toContain('claude stop dddd9999')
+    expect(mayAutoWake(state.get(S.sessionId)!, T0 + 24 * 3_600_000, false)).toBe(false)
+  })
+})

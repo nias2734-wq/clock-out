@@ -33,7 +33,7 @@ $sc.Save()
 "startup shortcut  $lnk"
 
 # 3. start now
-$running = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'service\.ps1' -and $_.CommandLine -notmatch '-Once|install\.ps1' }
+$running = @(Get-ServiceProcess $paths.Root)
 if ($running) {
     "service  already running (pid $($running.ProcessId -join ', '))"
 } elseif ($NoStart) {
@@ -41,7 +41,7 @@ if ($running) {
 } else {
     Start-Process (Join-Path $env:SystemRoot 'System32\wscript.exe') -ArgumentList ('"' + $vbs + '"') -WorkingDirectory $PSScriptRoot
     Start-Sleep -Seconds 3
-    $started = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'service\.ps1' -and $_.CommandLine -notmatch '-Once|install\.ps1' }
+    $started = @(Get-ServiceProcess $paths.Root)
     if ($started) { "service  started (pid $($started.ProcessId -join ', '))" } else { "service  did not start; run by hand: powershell -NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\service.ps1`"" }
 }
 "log     $($paths.LogFile)"

@@ -34,6 +34,29 @@ import { reviveOnce } from './revive'
 const ID = 'aaaa0000-0000-4000-8000-000000000001'
 const S: SessionView = { sessionId: ID, shortId: 'aaaa0000', label: 'proj', cwd: '', isAlive: false, source: 'plugin', jobs: [], done: [], warnings: [] }
 
+describe('reviveOnce and copies', () => {
+  beforeEach(() => { claude.calls.length = 0; claude.answers.length = 0; mkdirSync(paths.sessionsDir, { recursive: true }) })
+  const at = (n: number): SessionView => { const id = `cccc000${n}-0000-4000-8000-000000000003`; return { ...S, sessionId: id, shortId: id.slice(0, 8) } }
+  const ok = (out: string) => ({ code: 0, out })
+
+  it('another id that claude does not call a copy is stopped, then the session itself is woken without flags', async () => {
+    const s = at(1)
+    claude.answers.push(ok('backgrounded · dddd9999'), ok(''), ok(''), ok(`backgrounded · ${s.shortId}`))
+    expect((await reviveOnce(s, 'test')).ok).toBe(true)
+    const calls = claude.calls.filter(a => a[0] !== 'agents')
+    expect(calls.slice(1, 3)).toEqual([['stop', 'dddd9999'], ['rm', 'dddd9999']])
+    expect(calls[3]?.slice(0, 3)).toEqual(['--bg', '--resume', s.sessionId])
+    expect(calls[3]).not.toContain('--permission-mode')
+  })
+
+  it('a copy that does not stop: the session is not woken beside it', async () => {
+    const s = at(2)
+    claude.answers.push(ok('started a copy as dddd9999'), { code: 1, out: 'stop failed' })
+    expect(await reviveOnce(s, 'test')).toMatchObject({ ok: false, leftCopy: 'dddd9999' })
+    expect(claude.calls.filter(a => a[0] === '--bg')).toHaveLength(1)
+  })
+})
+
 describe('reviveOnce (F-04: the app writes only its own file)', () => {
   beforeEach(() => {
     claude.calls.length = 0

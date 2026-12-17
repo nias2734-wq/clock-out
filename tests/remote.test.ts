@@ -71,10 +71,10 @@ test('a session submits its inbox messages to itself once, oldest first, and not
   await clock.set(NOW)
   const own = `${ROOT}/sessions/${REMOTE}.json`
   const ownFile = (running: boolean) => JSON.stringify({ version: 1, sessionId: REMOTE, cwd: `${ROOT}/remote`, alive: true, dismissed: [], jobs: [], runs: [], ...(running ? { running: { promptHead: 'x', firedAt: NOW } } : {}) })
-  files.set(own, ownFile(true))
   files.set(`${ROOT}/inbox/${REMOTE}/2-0.json`, JSON.stringify({ text: 'second', at: 2 }))
   files.set(`${ROOT}/inbox/${REMOTE}/1-0.json`, JSON.stringify({ text: 'first', at: 1 }))
   await $.session.start({ cwd: `${ROOT}/remote` } as never)   // starts the 15 s inbox timer
+  files.set(own, ownFile(true))   // fired after the start: a mark found at the start is a dead process's (heartbeat.test.ts)
   await clock.set(NOW + 16_000)
   expect(submitted).toEqual([])   // a job runs: the messages wait
   files.set(own, ownFile(false))
@@ -302,4 +302,26 @@ test('status without the app list marks a job the app hid in app-state.json and 
   const text = await call($, { tool: 'mcp__clock-out__status' })
   expect(text).toContain('예약 0건(숨김 제외)')
   expect(text).toMatch(/\[job00001\][^\n]*· 숨김/)
+})
+
+test('the answer to an instruction comes from the turn it started, not from the turn that was running when it arrived', async ($, on) => {
+  const files = setup(on, {}, undefined, JOB)
+  await mock.clock(on).set(NOW)
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }) as never)
+  const replies = () => [...files.keys()].filter(k => k.startsWith(`${ROOT}/inbox/${REMOTE}/`)).map(k => String(JSON.parse(files.get(k) ?? '{}').text))
+
+  await $.turn.start({ text: 'refactor this', turnId: 't1' } as never)
+  await $.prompt.submit({ text: '[clock-out 원격 지시] 22시로 미뤄', origin: { kind: 'user' } } as never)   // arrives while t1 runs
+  await $.prompt.submit({ text: '[clock-out 원격 지시] 로그 보여줘', origin: { kind: 'user' } } as never)
+  await $.turn.complete({ reason: 'answer', durationMs: 1, answer: 'refactored', turnId: 't1' } as never)
+  expect(replies()).toEqual([])
+  await $.turn.start({ text: '[clock-out 원격 지시] 22시로 미뤄', turnId: 't2' } as never)
+  await $.turn.complete({ reason: 'answer', durationMs: 1, answer: '옮겼습니다', turnId: 't2' } as never)
+  await $.turn.start({ text: '[clock-out 원격 지시] 로그 보여줘', turnId: 't3' } as never)
+  await $.turn.complete({ reason: 'answer', durationMs: 1, answer: '로그입니다', turnId: 't3' } as never)
+  expect(replies()).toHaveLength(2)
+  expect(replies()[0]).toContain('("22시로 미뤄"): 옮겼습니다')
+  expect(replies()[1]).toContain('("로그 보여줘"): 로그입니다')
 })

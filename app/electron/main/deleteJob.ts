@@ -60,6 +60,8 @@ export async function deleteJob(sessionId: string, jobId: string): Promise<Delet
       canStop: false,
     }
   } else {
+    // dry run starts no claude: nothing would delete the job, and a session stopped for it would stay off
+    if (getSettings().revive.dryRun) return { ok: false, text: ko ? `시험 실행(dry run)이 켜져 있어 ${view.shortId} 을 깨워 삭제하지 않았습니다. 설정에서 끈 뒤 다시 하세요.` : `Dry run is on, so ${view.shortId} was not woken to delete the job. Turn it off in Settings first.`, canStop: false }
     if (view.isAlive) {
       // background without the plugin: stop, then wake with the instruction (no flags: same id, saved options)
       await runClaude(['stop', view.shortId], undefined)

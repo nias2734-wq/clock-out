@@ -1,5 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
+import { readAppSettings } from './appSettings'
+import type { AppSettingsFile } from './appSettings'
 import { backgroundOf } from './appState'
 import { buildOverview } from './overview'
 import { clockOutPaths, sessionFilePath } from './paths'
@@ -41,6 +43,21 @@ async function wasBackgroundBefore($: EngineInterface, sessionId: string): Promi
   }
 }
 
+// The permission flags of a first background start, as the app passes them (app/shared/revive.ts permissionArgs): bypass only
+// when the person chose it in the app. --allowedTools takes every word up to the next flag, so the mode flag comes after it.
+export function permissionArgs(permission: AppSettingsFile['permission']): string[] {
+  if (permission?.mode === 'bypass') return ['--dangerously-skip-permissions']
+  const allowed = permission?.allowedTools ?? []
+  return [...(allowed.length > 0 ? ['--allowedTools', allowed.join(',')] : []), '--permission-mode', 'acceptEdits']
+}
+
+// The id of a copy claude started instead of the session. It can also come up without being called one: the id reported is then
+// not the session's own.
+function copyIn(out: string, sessionId: string): string | undefined {
+  const started = (/started a copy as (\w+)/.exec(out) ?? /backgrounded · ([0-9A-Za-z_-]+)/.exec(out))?.[1]
+  return started !== undefined && !sessionId.startsWith(started) ? started : undefined
+}
+
 export async function reviveSession($: EngineInterface, sessionId: string): Promise<string> {
   const overview = await buildOverview($)
   const view = overview.sessions.find(s => s.sessionId === sessionId)
@@ -53,29 +70,34 @@ export async function reviveSession($: EngineInterface, sessionId: string): Prom
   // ran in the background before: woken by clock-out (bgSince), recorded by its own plugin at start (kind), or listed by claude agents
   const wasBg = (await backgroundOf($, sessionId, file)).bgSince !== undefined || file.kind === 'background' || (await wasBackgroundBefore($, sessionId))
 
-  const argv = ['claude', '--bg', '--resume', sessionId]
-  if (!wasBg) argv.push('--dangerously-skip-permissions')   // saved by the first background start; never repeated
-  argv.push(reviveMessage(file))
+  const base = ['claude', '--bg', '--resume', sessionId]
+  const flags = wasBg ? [] : permissionArgs((await readAppSettings($))?.permission)   // saved by the first background start; never repeated
+  const message = reviveMessage(file)
+  const start = (argv: string[]) => $.process.run(argv, { cwd: file.cwd || undefined, timeoutMs: RUN_TIMEOUT_MS })
 
   let ran
+  let copyNote = ''
   try {
-    ran = await $.process.run(argv, { cwd: file.cwd || undefined, timeoutMs: RUN_TIMEOUT_MS })
+    ran = await start([...base, ...flags, message])
+    const copy = ran.exitCode === 0 ? copyIn(`${ran.stdout}\n${ran.stderr}`, sessionId) : undefined
+    if (copy !== undefined) {
+      const stopped = await $.process.run(['claude', 'stop', copy], { timeoutMs: 20_000 }).catch(() => undefined)
+      // with the copy still up, waking the session too would run every job twice
+      if (stopped?.exitCode !== 0) return `${short}: not woken, a copy ${copy} came up instead and did not stop; stop it with: claude stop ${copy}`
+      copyNote = ` (a copy ${copy} was started by the flags and stopped)`
+      // the copy came up instead of the session: wake the session itself, without flags
+      ran = await start([...base, message])
+      const second = ran.exitCode === 0 ? copyIn(`${ran.stdout}\n${ran.stderr}`, sessionId) : undefined
+      if (second !== undefined) {
+        const again = await $.process.run(['claude', 'stop', second], { timeoutMs: 20_000 }).catch(() => undefined)
+        return `${short}: not woken, claude started a copy twice (${copy}, ${second})${again?.exitCode === 0 ? '; both were stopped' : `; stop the second with: claude stop ${second}`}`
+      }
+    }
   } catch (err) {
-    return `${short}: could not start claude (${String(err)})`
+    return `${short}: could not start claude (${String(err)})${copyNote}`
   }
   const said = `${ran.stdout}\n${ran.stderr}`
-  if (ran.exitCode !== 0) return `${short}: claude --bg --resume failed (exit ${ran.exitCode}): ${said.trim().slice(0, 200)}`
-
-  let copyNote = ''
-  const copy = /started a copy as (\w+)/.exec(said)
-  if (copy !== null && copy[1] !== undefined) {
-    try {
-      await $.process.run(['claude', 'stop', copy[1]], { timeoutMs: 20_000 })
-      copyNote = ` (a copy ${copy[1]} was started by the flags and stopped)`
-    } catch {
-      copyNote = ` (a copy ${copy[1]} was started by the flags; stop it with: claude stop ${copy[1]})`
-    }
-  }
+  if (ran.exitCode !== 0) return `${short}: claude --bg --resume failed (exit ${ran.exitCode})${copyNote}: ${said.trim().slice(0, 200)}`
 
   // bgSince is not written here: the woken session records it in its own file at start (heartbeat.ts), and another
   // session's file is never written while it may be running (its own writes would be lost)

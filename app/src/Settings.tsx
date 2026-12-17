@@ -36,7 +36,7 @@ const L = {
     remoteOn: '원격 예약 작업 세션 켜기', remoteAlive: '실행 중', remoteStarting: '시작하는 중…', remoteOpen: '휴대폰·웹에서 열기',
     remoteNotify: '예약 결과 알림', notifyOff: '끔', notifyFailures: '실패만', notifyAll: '모든 실행',
     remotePerm: '이 세션의 권한', remotePermNote: '휴대폰에서 보낸 말이 이 PC 에서 실행됩니다. 권한은 세션을 처음 시작할 때 정해지므로, 권한을 바꾸면 원격 예약 작업 세션을 새로 시작합니다(이전 대화는 이어지지 않습니다).',
-    remoteBypassWarn: '원격 세션에 bypass 를 주면 휴대폰에서 보낸 말로 이 PC 에서 차단 도구에 없는 명령이 확인 없이 실행됩니다.',
+    remoteBypassWarn: '원격 세션에 bypass 를 주면 휴대폰에서 보낸 말로 이 PC 에서 모든 명령이 확인 없이 실행됩니다. 차단 도구 목록은 예약 실행 중에만 적용되므로 휴대폰에서 보낸 말은 막지 않습니다.',
     runMode: '예약 실행 방식', runModeWhy: '예약 시각에 그 예약을 어떻게 보여 줄지 정합니다. 예약에서 정한 방식(Claude 가 예약을 만들 때 정함) > 예약 창에서 세션별로 고른 방식 > 이 기본값 순서로 적용됩니다.',
     runModeDefault: '기본값', quiet: '조용히', notify: '알림', open: '화면에 열기',
     cleanupAuto: '완료된 백그라운드 세션 자동 정리', cleanupAfter: '쉰 지 n분 뒤',
@@ -66,7 +66,7 @@ const L = {
     remoteOn: 'Turn the remote jobs session on', remoteAlive: 'running', remoteStarting: 'starting…', remoteOpen: 'Open on phone / web',
     remoteNotify: 'Job result notices', notifyOff: 'Off', notifyFailures: 'Failures only', notifyAll: 'Every run',
     remotePerm: 'Permission of this session', remotePermNote: 'What you type on the phone runs on this PC. The permission is fixed when a session first starts, so changing it starts a new remote jobs session (the old conversation does not carry over).',
-    remoteBypassWarn: 'With bypass, anything typed on the phone runs any command not on the blocked list on this PC without confirmation.',
+    remoteBypassWarn: 'With bypass, anything typed on the phone runs any command on this PC without confirmation. The blocked list applies only while a scheduled job runs, not to what you type on the phone.',
     runMode: 'Job run mode', runModeWhy: 'How a job is shown when it fires. The mode set on the job (Claude picks it when it creates the job) comes first, then the one chosen per session in the jobs panel, then this default.',
     runModeDefault: 'Default', quiet: 'Quiet', notify: 'Notify', open: 'Open on screen',
     cleanupAuto: 'Clean up finished background sessions', cleanupAfter: 'after N idle minutes',
@@ -93,6 +93,7 @@ function ToolList({ label, value, onSave }: { label: string; value: string[]; on
 export function Settings({ initial, version }: { initial: AppSettings; version: string }) {
   const [s, setS] = useState<AppSettings>(initial)
   const [askBypass, setAskBypass] = useState(false)
+  const [askRemoteBypass, setAskRemoteBypass] = useState(false)
   useEffect(() => { setS(initial) }, [initial])
   const l = L[s.language]
   const [overview, setOverview] = useState<Overview>({ builtAt: 0, sessions: [], jobCount: 0 })
@@ -104,7 +105,7 @@ export function Settings({ initial, version }: { initial: AppSettings; version: 
     return () => { off(); clearInterval(id) }
   }, [])
 
-  const save = (patch: Partial<AppSettings>) => { const next = { ...s, ...patch }; setS(next); void api.setSettings(patch) }
+  const save = (patch: Partial<AppSettings>) => { const next = { ...s, ...patch }; setS(next); void api.setSettings(patch).catch(() => api.getSettings().then(setS)) }
   const remote = overview.remote
   // the chosen reset hours; removing the last one goes back to auto
   const plan = planPings(s.workHours, s.alignPing.resetHours)
@@ -246,10 +247,19 @@ export function Settings({ initial, version }: { initial: AppSettings; version: 
         <div className="row">
           <span className="muted">{l.remotePerm}</span>
           <div className="segmented" role="radiogroup" aria-label={l.remotePerm}>
-            <button role="radio" aria-checked={s.remote.permission === 'work'} className={s.remote.permission === 'work' ? 'on' : ''} onClick={() => save({ remote: { ...s.remote, permission: 'work' } })}>{l.work_mode}</button>
-            <button role="radio" aria-checked={s.remote.permission === 'bypass'} className={s.remote.permission === 'bypass' ? 'on' : ''} onClick={() => save({ remote: { ...s.remote, permission: 'bypass' } })}>bypass</button>
+            <button role="radio" aria-checked={s.remote.permission === 'work'} className={s.remote.permission === 'work' ? 'on' : ''} onClick={() => { setAskRemoteBypass(false); save({ remote: { ...s.remote, permission: 'work' } }) }}>{l.work_mode}</button>
+            <button role="radio" aria-checked={s.remote.permission === 'bypass'} className={s.remote.permission === 'bypass' ? 'on' : ''} onClick={() => { if (s.remote.permission !== 'bypass') setAskRemoteBypass(true) }}>bypass</button>
           </div>
         </div>
+        {askRemoteBypass && s.remote.permission !== 'bypass' && (
+          <div className="warning-box">
+            <AlertTriangle size={16} /> <span>{l.remoteBypassWarn}</span>
+            <div className="actions">
+              <button className="btn ghost small" onClick={() => setAskRemoteBypass(false)}>{l.cancel}</button>
+              <button className="btn danger small" onClick={() => { setAskRemoteBypass(false); save({ remote: { ...s.remote, permission: 'bypass' } }) }}>{l.bypassYes}</button>
+            </div>
+          </div>
+        )}
         {s.remote.permission === 'bypass' && <div className="warning-box"><AlertTriangle size={16} /> <span>{l.remoteBypassWarn}</span></div>}
         <div className="note muted">{l.remotePermNote}</div>
       </section>

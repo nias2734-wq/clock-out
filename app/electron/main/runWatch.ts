@@ -1,6 +1,6 @@
 import { Notification } from 'electron'
 
-import { agentStates, effectiveMode, newRuns, runKey, runningJob } from '@shared/runMode'
+import { agentStates, effectiveMode, newFailures, newRuns, runKey, runningJob } from '@shared/runMode'
 import type { Overview, SessionView } from '@shared/schedule'
 import type { RunMode } from '@shared/types'
 
@@ -19,6 +19,7 @@ const SEEN_KEPT_MS = 2 * 24 * 60 * 60 * 1000   // forget a run this long after i
 
 type Seen = { firedAt: number; sessionId: string; mode: RunMode; askBlocked: boolean }   // askBlocked: still to check for 'blocked'
 const seen = new Map<string, Seen>()   // runKey → what was done for that run
+const failed = new Set<string>()   // runKey of failures already told (apart from `seen`: the same run is in both)
 const shown = new Set<Notification>()   // a notice dropped by the garbage collector loses its click handler
 let active = false
 let checking = false
@@ -66,7 +67,20 @@ export function checkRuns(o: Overview): void {
     if (mode === 'notify') show(ko ? `예약 실행: ${sessionName(s)}` : `Job started: ${sessionName(s)}`, ko ? `${head}\n눌러서 세션 열기` : `${head}\nClick to open the session`, s.sessionId)
     if (mode === 'open' && s.runsIn !== 'terminal') attachSession(s)   // a session in a terminal window is already on screen
   }
+  // a failure is told even when the run was too short to be seen running (a usage limit ends it within a second)
+  for (const { session: s, key, done, isStale } of newFailures(o.sessions, failed, now)) {
+    failed.add(key)
+    if (isStale || isRemoteSession(s.sessionId)) continue
+    const { mode } = effectiveMode(s.jobs.find(j => j.id === done.jobId)?.mode ?? done.mode, s.sessionId, settings.runMode)
+    log(`RUNWATCH ${s.shortId} failed ${done.reason ?? ''} ${done.jobId ?? ''} (${mode})`)
+    if (mode === 'quiet') continue
+    const name = done.title ?? (s.name !== undefined && s.name !== '' ? s.name : s.label)
+    const why = (done.answerHead ?? '') !== '' ? done.answerHead as string : done.prompt.replace(/\s+/g, ' ')
+    show(ko ? `예약 실패: ${name}` : `Job failed: ${name}`, ko ? `${why.slice(0, 80)}\n눌러서 세션 열기` : `${why.slice(0, 80)}\nClick to open the session`, s.sessionId)
+  }
   for (const [key, v] of seen) if (now - v.firedAt > SEEN_KEPT_MS) seen.delete(key)
+  const listed = new Set(o.sessions.flatMap(s => s.done.map(d => runKey(s.sessionId, d.at))))
+  for (const key of failed) if (!listed.has(key)) failed.delete(key)
 }
 
 // Every 30 s, only while a notify/open job runs: one `claude agents` call, a notice for a session that waits for an answer

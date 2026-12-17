@@ -12,7 +12,9 @@ import { exists, readText } from './fsSafe'
 import { clearInboxes, postInbox } from './inbox'
 import { log } from './log'
 import { paths } from './paths'
-import { readRemoteState, writeRemoteState } from './remoteState'
+import { ownerOf } from './procCheck'
+import { flushRemoteState, patchRemoteState, readRemoteState } from './remoteState'
+import type { RemoteState } from './remoteState'
 import { isCapture } from './capture'
 import { notice, readFile, runClaude } from './revive'
 import { buildOverview, liveSessions } from './schedule'
@@ -139,9 +141,16 @@ export function remoteView(live?: Map<string, LiveRecord>): RemoteView {
 }
 
 // Starts the remote jobs session, or wakes it again (same id, no flags: it keeps --remote-control)
-async function ensureRemote(): Promise<void> {
+export async function ensureRemote(): Promise<void> {
   const settings = getSettings()
-  if (!settings.remote.enabled) return
+  // a start that had not shown up in time: take that session now if it has, so that no second one is started. Done while turned
+  // off too, where it is stopped
+  const pendingStart = readRemoteState()
+  const isAdopted = pendingStart.startingId !== undefined && adoptStarted(pendingStart.startingId, pendingStart.startingPermission ?? settings.remote.permission)
+  if (!settings.remote.enabled) {
+    if (pendingStart.startingId !== undefined && !isAdopted) queueStop([pendingStart.startingId], { startingId: undefined, startingPermission: undefined })
+    return
+  }
   writeGuide(settings)
   const state = readRemoteState()
   if (state.sessionId !== undefined && liveSessions().has(state.sessionId)) { lastError = undefined; heldUntil = undefined; return }
@@ -155,6 +164,7 @@ async function ensureRemote(): Promise<void> {
   heldUntil = undefined
   if (Date.now() - lastStartAt < RETRY_MS) return
   lastStartAt = Date.now()
+  if (state.startingId !== undefined) queueStop([state.startingId], { startingId: undefined, startingPermission: undefined })   // given up: stopped if it still comes up
 
   if (state.sessionId !== undefined) {
     const sessionId = state.sessionId
@@ -179,18 +189,58 @@ async function ensureRemote(): Promise<void> {
     notice(`remote jobs session: ${lastError}`, 'warn')
     return
   }
-  const sessionId = await waitFor(() => [...liveSessions().keys()].find(id => id.startsWith(short)), 10_000)
-  if (sessionId === undefined) { lastError = `started ${short} but it is not in the live records`; return }
-  writeRemoteState({ sessionId, startedAt: Date.now() })
-  lastError = undefined
-  log(`REMOTE started ${short}`)
+  patchRemoteState({ startingId: short, startingPermission: settings.remote.permission })
+  if ((await waitFor(() => (adoptStarted(short, settings.remote.permission) ? true : undefined), 10_000)) !== true) lastError = `started ${short} but it is not in the live records`
 }
 
-export async function stopRemote(): Promise<void> {
-  const state = readRemoteState()
-  if (state.sessionId === undefined || !liveSessions().has(state.sessionId)) return
-  const ran = await runClaude(['stop', state.sessionId.slice(0, 8)], undefined)
-  log(`REMOTE stop ${state.sessionId.slice(0, 8)} exit ${ran.code}`)
+// Makes the session just started the remote jobs session once Claude Code lists it. Turned off or given another permission
+// while it started: it is stopped instead.
+function adoptStarted(short: string, permission: AppSettings['remote']['permission']): boolean {
+  const sessionId = [...liveSessions().keys()].find(id => id.startsWith(short))
+  if (sessionId === undefined) return false
+  const now = getSettings().remote
+  lastError = undefined
+  if (now.permission !== permission) { queueStop([sessionId], { startingId: undefined, startingPermission: undefined }); return true }
+  patchRemoteState({ sessionId, startedAt: Date.now(), startingId: undefined, startingPermission: undefined })
+  log(`REMOTE started ${short}`)
+  if (!now.enabled) queueStop([sessionId])
+  return true
+}
+
+const STOP_SETTLE_MS = 60_000          // a session may still be coming up: not seen for this long after the request = gone
+const STOP_GIVE_UP_MS = 10 * 60_000
+const STOP_MIN_TRIES = 3               // the request outlives a restart and a sleep: its age alone does not say it was tried
+const stopTries = new Map<string, number>()
+
+// Asks for these sessions (full or short ids) to be stopped; the tick does it and tries again until they are gone
+function queueStop(ids: (string | undefined)[], patch: Partial<RemoteState> = {}): void {
+  const wanted = ids.filter((id): id is string => id !== undefined)
+  const kept = (readRemoteState().toStop ?? []).filter(x => !wanted.includes(x.id))
+  patchRemoteState({ ...patch, toStop: [...kept, ...wanted.map(id => ({ id, at: Date.now() }))] })
+}
+
+export async function stopQueued(now = Date.now()): Promise<void> {
+  const queue = readRemoteState().toStop ?? []
+  if (queue.length === 0) return
+  const live = [...liveSessions().keys()]
+  const done: string[] = []
+  for (const { id, at } of queue) {
+    if (!live.some(x => x.startsWith(id))) { if (now - at >= STOP_SETTLE_MS) done.push(id); continue }
+    const tries = stopTries.get(id) ?? 0
+    if (now - at >= STOP_GIVE_UP_MS && tries >= STOP_MIN_TRIES) {
+      done.push(id)
+      notice(getSettings().language === 'ko' ? `이전 원격 예약 작업 세션 ${id.slice(0, 8)} 을 끄지 못해 아직 켜져 있습니다. 직접 끄려면: claude stop ${id.slice(0, 8)}` : `The earlier remote jobs session ${id.slice(0, 8)} could not be stopped and still runs. Stop it with: claude stop ${id.slice(0, 8)}`, 'warn')
+      continue
+    }
+    // turned on again while claude ran for the one before: no longer asked for
+    if (!(readRemoteState().toStop ?? []).some(x => x.id === id)) continue
+    stopTries.set(id, tries + 1)
+    const ran = await runClaude(['stop', id.slice(0, 8)], undefined)
+    log(`REMOTE stop ${id.slice(0, 8)} exit ${ran.code}`)
+  }
+  for (const id of done) stopTries.delete(id)
+  // read again: the settings may have queued another one while claude ran
+  if (done.length > 0) patchRemoteState({ toStop: (readRemoteState().toStop ?? []).filter(x => !done.includes(x.id)) })
 }
 
 // id: a uuid from 0.13 plugins (hooks/remote.ts writeRequest); an older request goes by its file name
@@ -209,7 +259,13 @@ async function stopSession(s: SessionView): Promise<boolean> {
   const rec = liveSessions().get(s.sessionId)
   if (rec === undefined) return true
   if (rec.kind === 'bg' || rec.kind === 'background') await runClaude(['stop', s.shortId], undefined)
-  else { try { process.kill(rec.pid) } catch { /* already gone */ } }
+  else {
+    // the pid may have gone to another program since the record was written: never end that one
+    const owner = await ownerOf(rec)
+    if (owner === 'other') return true
+    if (owner === 'unknown') return false
+    try { process.kill(rec.pid) } catch { /* already gone */ }
+  }
   return (await waitFor(() => (liveSessions().has(s.sessionId) ? undefined : true), STOP_WAIT_MS)) === true
 }
 
@@ -221,6 +277,7 @@ async function handle(req: RemoteRequest, lang: AppSettings['language']): Promis
   if (req.kind === 'wake') {
     if (view.isAlive) { writeResult(req.sessionId, false, `${name} 은 이미 켜져 있습니다. send 로 다시 보내세요.`); return 'done' }
     const r = await wakeSession(view, 'remote request', { message: req.message !== undefined ? req.message + ORDER_TAIL[lang] : undefined })
+    if (r.isDryRun === true) { writeResult(req.sessionId, false, `${name}: 시험 실행(dry run)이 켜져 있어 깨우지 않았습니다.`); return 'done' }
     writeResult(req.sessionId, r.ok, r.ok ? `${name} 을 깨웠습니다${req.message !== undefined ? '. 지시를 처리하고 [clock-out 응답] 으로 답합니다' : ''}.` : `${name} 을 깨우지 못했습니다: ${r.message}`)
     return 'done'
   }
@@ -233,6 +290,8 @@ async function handle(req: RemoteRequest, lang: AppSettings['language']): Promis
     writeResult(req.sessionId, false, `${name} 은 원격 없이 백그라운드로 실행된 적이 있어 원격을 붙일 수 없습니다. send 로 지시를 전달하세요.`)
     return 'done'
   }
+  // dry run starts nothing: a session stopped here would stay off
+  if (getSettings().revive.dryRun) { writeResult(req.sessionId, false, `${name}: 시험 실행(dry run)이 켜져 있어 원격으로 열지 않았습니다. 세션은 그대로 두었습니다.`); return 'done' }
   if (view.isAlive && !(await stopSession(view))) { writeResult(req.sessionId, false, `${name} 을 멈추지 못해 원격으로 열지 못했습니다.`); return 'done' }
   const r = await wakeSession({ ...view, isAlive: false }, 'open under Remote Control', { forceRemote: true })
   if (!r.ok) { writeResult(req.sessionId, false, `${name} 을 원격으로 열지 못했습니다: ${r.message}`); return 'done' }
@@ -310,6 +369,8 @@ export function startRemote(): () => void {
     busy = true
     void (async () => {
       try {
+        flushRemoteState()
+        await stopQueued()
         await ensureRemote()
         const url = openWhenReady ? remoteView().url : undefined
         if (url !== undefined) { openWhenReady = false; void shell.openExternal(url) }
@@ -326,10 +387,16 @@ export function startRemote(): () => void {
 
 // Settings changed: turned on → start at once; turned off → stop the session; notify changed → rewrite the guide
 export function onRemoteSettings(before: AppSettings, after: AppSettings): void {
-  if (after.remote.enabled && !before.remote.enabled) { lastStartAt = 0; lastError = undefined }
-  if (!after.remote.enabled && before.remote.enabled) void stopRemote()
+  const state = readRemoteState()
+  if (after.remote.enabled && !before.remote.enabled) {
+    lastStartAt = 0
+    lastError = undefined
+    patchRemoteState({ toStop: (state.toStop ?? []).filter(x => x.id !== state.sessionId) })   // wanted again
+  }
+  if (!after.remote.enabled && before.remote.enabled) queueStop([state.sessionId, state.startingId], { startingId: undefined, startingPermission: undefined })
   // the permission is fixed at the first start: a new one means a new remote jobs session
-  if (after.remote.permission !== before.remote.permission) void stopRemote().then(() => { writeRemoteState({}); lastStartAt = 0 })
+  if (after.remote.permission !== before.remote.permission) { queueStop([state.sessionId, state.startingId], { sessionId: undefined, startedAt: undefined, startingId: undefined, startingPermission: undefined }); lastStartAt = 0 }
   if (after.remote.enabled && (after.remote.notify !== before.remote.notify || after.language !== before.language)) writeGuide(after)
   if (exists(paths.remoteDir) || after.remote.enabled) log(`REMOTE settings enabled=${after.remote.enabled} notify=${after.remote.notify}`)
+  if (after.remote.enabled !== before.remote.enabled || after.remote.permission !== before.remote.permission) kick?.()   // now, not at the next tick
 }

@@ -52,7 +52,7 @@ if ($Once) {
 # ---- single instance -------------------------------------------------------------------------------------
 Add-Type -AssemblyName System.Windows.Forms
 $created = $false
-$mutexName = 'ClockOutService_' + ($script:Paths.Root.ToLowerInvariant() -replace '[\\/:]', '_')
+$mutexName = Get-ServiceMutexName $script:Paths.Root
 $script:Mutex = New-Object System.Threading.Mutex($true, $mutexName, [ref]$created)
 if (-not $created -and $Reload) {
     try { $created = $script:Mutex.WaitOne(15000) } catch [System.Threading.AbandonedMutexException] { $created = $true }

@@ -15,6 +15,7 @@ import { exists, readText } from './fsSafe'
 import { inboxProblems } from './inbox'
 import { log } from './log'
 import { paths } from './paths'
+import { checkProcesses, isOwnProcess } from './procCheck'
 import { getSettings, setSettings } from './settings'
 
 // Reads every session file (and, when enabled, the transcripts of sessions without one) into an Overview.
@@ -35,7 +36,7 @@ function isProcessAlive(pid: number): boolean {
   try { process.kill(pid, 0); return true } catch (err) { return (err as NodeJS.ErrnoException).code === 'EPERM' }
 }
 
-export type LiveRecord = { pid: number; kind?: string; name?: string; bridge?: string; startedAt?: number }   // bridge: Remote Control address id
+export type LiveRecord = { pid: number; kind?: string; name?: string; bridge?: string; startedAt?: number; procStart?: string; isBusy?: boolean; statusAt?: number }   // bridge: Remote Control address id | isBusy: a turn runs now | statusAt: when that last changed
 
 // sessionId → record, for records whose process still runs
 export function liveSessions(): Map<string, LiveRecord> {
@@ -44,10 +45,17 @@ export function liveSessions(): Map<string, LiveRecord> {
   try { names = readdirSync(paths.liveSessionsDir) } catch { return live }
   for (const name of names) {
     if (!name.endsWith('.json')) continue
-    const rec = readJson<{ pid?: number; sessionId?: string; kind?: string; name?: string; bridgeSessionId?: string; startedAt?: number }>(join(paths.liveSessionsDir, name))
+    const rec = readJson<{ pid?: number; sessionId?: string; kind?: string; name?: string; bridgeSessionId?: string; startedAt?: number; procStart?: string; status?: string; statusUpdatedAt?: number }>(join(paths.liveSessionsDir, name))
     if (rec?.sessionId === undefined || typeof rec.pid !== 'number') continue
-    if (isProcessAlive(rec.pid)) live.set(rec.sessionId, { pid: rec.pid, kind: rec.kind, name: rec.name, bridge: rec.bridgeSessionId, startedAt: typeof rec.startedAt === 'number' ? rec.startedAt : undefined })
+    const procStart = rec.procStart === undefined ? undefined : String(rec.procStart)
+    if (!isProcessAlive(rec.pid) || !isOwnProcess({ pid: rec.pid, procStart })) continue
+    live.set(rec.sessionId, {
+      pid: rec.pid, kind: rec.kind, name: rec.name, bridge: rec.bridgeSessionId, procStart, isBusy: rec.status === 'busy',
+      startedAt: typeof rec.startedAt === 'number' ? rec.startedAt : undefined,
+      statusAt: typeof rec.statusUpdatedAt === 'number' ? rec.statusUpdatedAt : undefined,
+    })
   }
+  checkProcesses([...live.values()])
   return live
 }
 
@@ -225,6 +233,8 @@ export function buildOverview(): Overview {
     const rec = live.get(s.sessionId)
     if (rec?.kind !== undefined) s.runsIn = rec.kind === 'bg' || rec.kind === 'background' ? 'background' : 'terminal'
     s.liveSince = rec?.startedAt
+    s.isBusy = rec?.isBusy === true ? true : undefined
+    s.statusAt = rec?.statusAt
     withAppState(s, app, inbox)
   }
   const missed = missedNow(now, sessions, files, app)

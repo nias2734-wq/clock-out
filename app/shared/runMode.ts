@@ -39,6 +39,15 @@ export function newRuns(sessions: SessionView[], seen: ReadonlySet<string>, now:
   return found
 }
 
+// Runs that ended in an error or a refusal and are not in `seen` yet (runKey values), so that a job that failed while nobody
+// watched is told. Not an aborted one (the person, or a stopped process, ended it). isStale as in newRuns.
+export function newFailures(sessions: SessionView[], seen: ReadonlySet<string>, now: number): { session: SessionView; key: string; done: SessionView['done'][number]; isStale: boolean }[] {
+  return sessions.flatMap(session => session.done
+    .filter(d => d.taskOutcome === 'failed' && d.reason !== 'aborted')
+    .map(done => ({ session, key: runKey(session.sessionId, done.at), done, isStale: now - (done.finishedAt ?? done.at) > RUN_NOTICE_MAX_AGE_MS }))
+    .filter(f => !seen.has(f.key)))
+}
+
 // `claude agents --json --all` output → sessionId → state ('working' | 'blocked' | 'done' | 'stopped' …). The CLI prints
 // the array over several lines, so the whole output is parsed; anything unreadable gives an empty map.
 export function agentStates(output: string): Map<string, string> {

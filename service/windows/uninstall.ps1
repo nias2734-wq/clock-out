@@ -9,13 +9,13 @@
 $paths = Get-ClockOutPaths
 
 # 1. stop: the service exits on its next tick (≤ 30 s) when it sees service.stop; wait up to 40 s, then kill
-$running = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match 'service\.ps1' -and $_.CommandLine -notmatch '-Once|install\.ps1|uninstall\.ps1' })
-if ($running.Count -gt 0) {
+$running = @(Get-ServiceProcess $paths.Root)
+if ($running.Count -gt 0 -or (Test-ServiceRunning $paths.Root)) {
     Set-Content -Path (Join-Path $paths.Root 'service.stop') -Value (Get-Date).ToString('o') -Encoding UTF8
     $deadline = (Get-Date).AddSeconds(40)
-    while ((Get-Date) -lt $deadline -and @($running | Where-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }).Count -gt 0) { Start-Sleep -Seconds 2 }
+    while ((Get-Date) -lt $deadline -and ((Test-ServiceRunning $paths.Root) -or @($running | Where-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }).Count -gt 0)) { Start-Sleep -Seconds 2 }
     foreach ($p in $running) { if (Get-Process -Id $p.ProcessId -ErrorAction SilentlyContinue) { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue; "service  killed pid $($p.ProcessId)" } else { "service  stopped pid $($p.ProcessId)" } }
-    Remove-Item (Join-Path $paths.Root 'service.stop') -ErrorAction SilentlyContinue
+    if (Test-ServiceRunning $paths.Root) { 'service  still running: it stops at its next check (service.stop is left for it)' } else { Remove-Item (Join-Path $paths.Root 'service.stop') -ErrorAction SilentlyContinue; 'service  stopped' }
 } else {
     'service  not running'
 }

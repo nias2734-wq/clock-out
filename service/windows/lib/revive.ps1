@@ -1,6 +1,7 @@
 ﻿# clock-out (Windows): wake a stopped session in the background.
 # Same rules as hooks/revive.ts: flags only on the first background start (bgSince unset and not listed by
-# `claude agents --all`), a copy started by stray flags is stopped, bgSince is written to the session file.
+# `claude agents --all`), a copy started by stray flags is stopped and the session itself woken without flags. The session
+# file is not written here: the woken session records bgSince itself (hooks/heartbeat.ts) and may be writing it already.
 
 function Write-ServiceLog([string]$line) {
     try {
@@ -30,11 +31,31 @@ function Invoke-Claude([string[]]$arguments, [string]$cwd) {
     return @{ ExitCode = $p.ExitCode; Output = ($out.Result + "`n" + $err.Result) }
 }
 
+# The permission flags of a first background start, as the app passes them: bypass only when it was chosen in the app
+function Get-PermissionArgs {
+    $p = $null
+    try { $p = (Get-Content (Join-Path (Get-ClockOutPaths).Root 'app-settings.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json).permission } catch { }
+    if ($p -and $p.mode -eq 'bypass') { return @('--dangerously-skip-permissions') }
+    $flags = @()
+    $allowed = @(if ($p) { $p.allowedTools | Where-Object { $_ } })
+    if ($allowed.Count -gt 0) { $flags += @('--allowedTools', ($allowed -join ',')) }
+    return $flags + @('--permission-mode', 'acceptEdits')
+}
+
+# The id of a copy claude started instead of the session, else $null. It can also come up without being called one: the id
+# reported is then not the session's own
+function Get-CopyId([string]$output, [string]$sessionId) {
+    $m = [regex]::Match($output, 'started a copy as (\w+)')
+    if (-not $m.Success) { $m = [regex]::Match($output, 'backgrounded · ([0-9A-Za-z_-]+)') }
+    if ($m.Success -and -not $sessionId.StartsWith($m.Groups[1].Value)) { return $m.Groups[1].Value }
+    return $null
+}
+
 # Wakes $s (a Get-ClockOutSessions item). Returns a one-line outcome. With -DryRun logs the command and starts nothing
 function Invoke-Revive([pscustomobject]$s, [string]$reason, [switch]$DryRun) {
     $wasBg = ($null -ne $s.BgSince) -or (Test-WasBackground $s.SessionId)
     $args = @('--bg', '--resume', $s.SessionId)
-    if (-not $wasBg) { $args += '--dangerously-skip-permissions' }
+    if (-not $wasBg) { $args += Get-PermissionArgs }
     $args += (Get-ReviveMessage $s)
     if ($DryRun) {
         Write-ServiceLog "DRYRUN $($s.ShortId) would run: claude $(($args | Select-Object -First 4) -join ' ') ""<message>""  ($reason)"
@@ -46,20 +67,21 @@ function Invoke-Revive([pscustomobject]$s, [string]$reason, [switch]$DryRun) {
         return "$($s.ShortId): failed (exit $($ran.ExitCode))"
     }
     $note = ''
-    $m = [regex]::Match($ran.Output, 'started a copy as (\w+)')
-    if ($m.Success) {
-        $copy = $m.Groups[1].Value
+    $copy = Get-CopyId $ran.Output $s.SessionId
+    if ($copy) {
         $stopped = Invoke-Claude @('stop', $copy) $null
         $note = " copy $copy stopped(exit=$($stopped.ExitCode))"
-    }
-    # bgSince on the (stopped) session's file: the woken session's own module keeps writing it afterwards
-    try {
-        $f = Get-Content $s.Path -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($null -eq $f.bgSince) {
-            $f | Add-Member -NotePropertyName bgSince -NotePropertyValue (ConvertTo-EpochMs (Get-Date)) -Force
-            ($f | ConvertTo-Json -Depth 8) | Out-File -FilePath $s.Path -Encoding utf8
+        # with the copy still up, waking the session too would run every job twice
+        if ($stopped.ExitCode -ne 0) { Write-ServiceLog "REVIVE $($s.ShortId) failed$note"; return "$($s.ShortId): failed$note" }
+        $again = Invoke-Claude @('--bg', '--resume', $s.SessionId, (Get-ReviveMessage $s)) $s.Cwd
+        if ($again.ExitCode -ne 0) { Write-ServiceLog "REVIVE $($s.ShortId) failed after a copy exit=$($again.ExitCode)"; return "$($s.ShortId): failed (exit $($again.ExitCode))$note" }
+        $second = Get-CopyId $again.Output $s.SessionId
+        if ($second) {
+            $ended = Invoke-Claude @('stop', $second) $null
+            Write-ServiceLog "REVIVE $($s.ShortId) failed: a second copy $second stopped(exit=$($ended.ExitCode))"
+            return "$($s.ShortId): failed, a second copy $second stopped(exit=$($ended.ExitCode))"
         }
-    } catch { }
+    }
     Write-ServiceLog "REVIVE $($s.ShortId) woken ($reason)$note"
     return "$($s.ShortId): woken$note"
 }

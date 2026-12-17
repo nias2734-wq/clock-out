@@ -1,9 +1,6 @@
-import { mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
-
 import type { AppSessionState, AppState } from '@shared/types'
 
-import { readText } from './fsSafe'
+import { keepBroken, readTextIfAny, writeAtomic } from './fsSafe'
 import { paths } from './paths'
 
 // <config>/clock-out/app-state.json: what the app keeps per session (bgSince, wake attempts, hidden jobs …).
@@ -15,39 +12,40 @@ const REQUESTS_KEPT = 200
 
 const empty = (): AppState => ({ version: 1, sessions: {} })
 
-// An unreadable or foreign file reads as empty (the wake guards then start over; nothing is lost from the plugin's files)
-export function readAppState(): AppState {
+function parseState(text: string): AppState | undefined {
   try {
-    const parsed = JSON.parse(readText(paths.appState).replace(/^﻿/, '')) as Partial<AppState>
-    if (parsed.version !== 1 || typeof parsed.sessions !== 'object' || parsed.sessions === null) return empty()
+    const parsed = JSON.parse(text.replace(/^\uFEFF/, '')) as Partial<AppState>
+    if (parsed.version !== 1 || typeof parsed.sessions !== 'object' || parsed.sessions === null) return undefined
     return { version: 1, sessions: parsed.sessions, requestsDone: Array.isArray(parsed.requestsDone) ? parsed.requestsDone.filter(x => typeof x === 'string') : undefined }
   } catch {
-    return empty()
+    return undefined
   }
 }
 
-let tmpCount = 0
+let lastText: string | undefined   // the file as last read or written: stands in while the file is locked
 
-// temporary file → rename; on Windows a rename can fail for a moment while a reader holds the file, so it is tried again
-function writeAtomic(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const tmp = `${path}.${process.pid}.${tmpCount++}.tmp`
-  writeFileSync(tmp, text, 'utf8')
-  for (let i = 0; ; i++) {
-    try { renameSync(tmp, path); return } catch (err) {
-      if (i >= 4) { try { unlinkSync(tmp) } catch { /* gone */ } throw err }
-      const until = Date.now() + 20 * (i + 1)
-      while (Date.now() < until) { /* short busy wait: this runs between two synchronous reads of the same process */ }
-    }
-  }
+function stateText(): string | undefined {
+  try { lastText = readTextIfAny(paths.appState) } catch (err) { if (lastText === undefined) throw err }
+  return lastText
 }
 
-// Read, change, write in one synchronous step (no other code of this process runs in between)
+// A missing, broken or foreign file reads as empty (the wake guards then start over; nothing is lost from the plugin's files)
+export function readAppState(): AppState {
+  try { return parseState(stateText() ?? '') ?? empty() } catch { return empty() }
+}
+
+// Read, change, write in one synchronous step (no other code of this process runs in between). Throws, and writes nothing,
+// when the file is locked and was never read: an empty state written then would drop every session's record.
 export function updateAppState(change: (state: AppState) => void): AppState {
-  const state = readAppState()
-  change(state)
-  writeAtomic(paths.appState, JSON.stringify(state, null, 2))
-  return state
+  const text = stateText()
+  const state = parseState(text ?? '')
+  if (state === undefined && text !== undefined) keepBroken(paths.appState)
+  const next = state ?? empty()
+  change(next)
+  const written = JSON.stringify(next, null, 2)
+  writeAtomic(paths.appState, written)
+  lastText = written
+  return next
 }
 
 export function sessionState(sessionId: string): AppSessionState {

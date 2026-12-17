@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { agentStates, effectiveMode, newRuns, runKey, runningJob, RUN_NOTICE_MAX_AGE_MS, wasBackgroundIn } from './runMode'
+import { agentStates, effectiveMode, newFailures, newRuns, runKey, runningJob, RUN_NOTICE_MAX_AGE_MS, wasBackgroundIn } from './runMode'
 import type { SessionView } from './schedule'
 
 const NOW = new Date(2026, 9, 20, 9, 7).getTime()
@@ -68,5 +68,20 @@ describe('wasBackgroundIn', () => {
     expect(wasBackgroundIn(out, 'missing')).toBe(false)
     expect(wasBackgroundIn('error: not logged in', ID)).toBe(false)
     expect(wasBackgroundIn('{"not":"an array"}', ID)).toBe(false)
+  })
+})
+
+describe('newFailures', () => {
+  const run = (extra: object) => ({ at: NOW - 2_000, finishedAt: NOW - 1_400, prompt: 'nightly build', recurring: true, jobId: 'job00002', ...extra })
+  it('tells a run that failed before it was ever seen running, once', () => {
+    const s = view({ done: [run({ reason: 'error', taskOutcome: 'failed' })] })
+    const got = newFailures([s], new Set(), NOW)
+    expect(got.map(f => [f.done.jobId, f.isStale])).toEqual([['job00002', false]])
+    expect(newFailures([s], new Set(got.map(f => f.key)), NOW)).toEqual([])
+  })
+  it('leaves out runs that went well or were aborted, and marks an old one', () => {
+    expect(newFailures([view({ done: [run({ reason: 'answer' }), run({ reason: 'aborted', taskOutcome: 'failed' })] })], new Set(), NOW)).toEqual([])
+    const old = NOW - RUN_NOTICE_MAX_AGE_MS - 60_000
+    expect(newFailures([view({ done: [run({ at: old, finishedAt: old, reason: 'error', taskOutcome: 'failed' })] })], new Set(), NOW)[0]?.isStale).toBe(true)
   })
 })

@@ -84,9 +84,16 @@ function minutes(sec: number): string {
   return sec === 0 ? 'never' : `${Math.round(sec / 60)} min`
 }
 
+// The service by clock-out's path; while its mutex is held and no process has that path, also one started by a relative path or from
+// a folder of another name (the same rule as Get-ServiceProcess in service/windows/lib/schedule.ps1)
 async function legacyWidgetPids(): Promise<number[]> {
+  const mutex = `ClockOutService_${paths.root.toLowerCase().replace(/[\\/:]/g, '_')}`.replace(/'/g, "''")
   const ran = await run('powershell.exe', ['-NoProfile', '-Command',
-    "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object { $_.CommandLine -match 'claude-usage-widget\\.ps1|service\\.ps1' -and $_.CommandLine -notmatch '-Once' } | ForEach-Object { $_.ProcessId }"], 30_000)
+    `$all = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -notmatch '-Once' })
+$service = @($all | Where-Object { $_.CommandLine -match 'clock-out.*[\\\\/]service[\\\\/]windows[\\\\/]service\\.ps1' })
+$m = $null
+if ($service.Count -eq 0 -and [System.Threading.Mutex]::TryOpenExisting('${mutex}', [ref]$m)) { $m.Dispose(); $service = @($all | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match '(-File\\s+"?(\\.[\\\\/])?|[\\\\/]service[\\\\/]windows[\\\\/])service\\.ps1' }) }
+@($service) + @($all | Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match 'claude-usage-widget\\.ps1' }) | ForEach-Object { $_.ProcessId }`], 30_000)
   return ran.out.split(/\s+/).map(Number).filter(n => Number.isInteger(n) && n > 0)
 }
 
