@@ -4,7 +4,7 @@
 
 <h1 align="center">clock-out</h1>
 
-<p align="center"><b>Clock out. Your Claude Code schedules keep working.</b></p>
+<p align="center"><b>Clock out. Your Claude Code schedules keep working — and your usage resets when you choose.</b></p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
@@ -18,12 +18,36 @@
 Using Claude Code in a terminal, VS Code, JetBrains or Cursor? A job you schedule there ("build every night at 9")
 lives only inside that session: close the window and it silently stops, and the Claude app never shows it.
 
-clock-out gathers every session's jobs in one place and wakes a stopped session just before its job is due —
-so your jobs run on time after you have gone home.
+clock-out does two things for you:
+
+- **Your jobs run after you leave.** It gathers every session's jobs in one place and wakes a stopped session just before its job is due.
+- **Your 5-hour usage resets when you choose.** Claude's 5-hour usage window starts whenever your first message happens to land, so the reset falls at a random time — often mid-afternoon, right when you need it. You pick the reset times (for example 13:00 after lunch and 18:00 when you leave), and clock-out makes them happen: you start the afternoon at 0 %, and the nightly jobs get a fresh 5 hours of their own.
 
 ![status bar](docs/screenshots/statusbar.png)
 
 ![jobs panel](docs/screenshots/schedule.png)
+
+## Choose when your usage resets
+
+Claude's usage adds up in 5-hour windows. A window opens on the hour of the first call and resets 5 hours later. Without a plan, the reset lands wherever your day happened to start:
+
+| Your day | Window opened by | Reset |
+| --- | --- | --- |
+| First message at 09:20 | 09:20 | **14:00** — limit hit late morning, then wait until mid-afternoon |
+| clock-out, default work hours | ping at 08:05 | **13:00** (end of lunch) and **18:00** (end of work) |
+
+**How it works.** For each reset time you want, the app sends one tiny call — `claude -p ok --model haiku`, the *align ping* — 5 hours before it, at 5 past the hour. That call opens the window on that hour, so the window ends exactly at your reset time. The ping uses almost no usage.
+
+**You choose the times.** In **Settings → Work hours and token resets**:
+
+- **Auto** — the end of lunch and 5 hours later (13:00 and 18:00 with 09:00–18:00 and lunch 12:00–13:00; pings at 08:05 and 13:05).
+- **Choose** — pick any whole hours yourself. A reset less than 5 hours after the one before cannot happen and is shown struck through.
+
+**It guards the plan.** A 24-hour timeline draws the windows, resets, pings (⚡) and your jobs. Hours where a job would move your reset are red — a job at 04:10 opens 04:00–09:00, so the 08:05 ping cannot open a new window and the 13:00 reset slides to 14:00. The jobs panel marks such jobs, and the plugin refuses a new job in those hours once, telling you why and which hours are safe (asking again within 30 minutes goes through).
+
+![work hours and token resets](docs/screenshots/settings-timeline.png)
+
+The PC must be on at ping time (the setup check's **Turn sleep off** helps). Details: [Settings](#settings) · [Known limits](#known-limits).
 
 ## Quick start
 
@@ -31,7 +55,7 @@ so your jobs run on time after you have gone home.
 2. In the **setup check** that opens, press the button of any red item — usually just **Install plugin**.
 3. Open a new Claude Code session and schedule as usual, e.g. `"pull develop every day at 21:03"`. Click **Jobs** on the status bar to see it. Close the session — the app wakes it before the job is due.
 
-Enter your work hours in Settings so the usage resets line up with your day.
+4. Open **Settings → Work hours and token resets**, enter your work hours, and keep **Auto** or **Choose** your own reset times. From the next day your usage resets at those times.
 
 ## Why clock-out
 
@@ -48,6 +72,8 @@ So when you say "schedule this", Claude picks `CronCreate`, and the job silently
 
 ## Features
 
+- **You choose when the 5-hour usage resets** — Auto (end of lunch and 5 hours later) or your own whole hours. The app sends a tiny call (`claude -p ok --model haiku`, the "align ping") 5 hours before each reset so the window ends right then: the afternoon starts at 0 % and the nightly jobs get a fresh 5 hours. A timeline in Settings shows the day. See [Choose when your usage resets](#choose-when-your-usage-resets).
+- **Warns about jobs in hours that would move your reset** — such jobs are red in the jobs panel and on the timeline. The plugin refuses a new job in those hours once, with the reason and the hours that have no effect; asking again within 30 minutes goes through.
 - **Every session's jobs in one window** — the jobs each session created with `CronCreate` (Claude Code's in-session scheduling tool), grouped by session, with the real next run, days to the 7-day expiry, and the last result (✓/✗, duration, first line of the answer).
 - **Wakes stopped sessions** — 10 minutes before a job, a stopped session is started in the background (`claude --bg --resume <session id>`) and restores its jobs from its transcript. On work days, every stopped session that still has jobs is woken once, 5 minutes before work end (not for jobs set to No auto-wake, not a blocked session).
 - **Renews before the 7-day expiry** — recurring jobs expire 7 days after they are created. 24 hours before, the session deletes and re-creates them itself; a stopped session is woken a day before for it.
@@ -57,8 +83,6 @@ So when you say "schedule this", Claude picks `CronCreate`, and the job silently
 - **Click a session id to copy the command that reopens it** — `claude attach <id>` while it runs, else `claude --resume <id>` in its folder (PowerShell and cmd).
 - **Status bar you can drag, hide or right-click** — usage and the next job in one always-on-top line. Drag it anywhere but its buttons, double-click it to fold it into a small badge (status, 5-hour usage, job count), hide it to the tray icon, and find refresh, remote monitoring, settings, setup check and the guide on its right-click menu.
 - **New-version notice** — once a day the app checks GitHub for a newer release and tells you; nothing is downloaded or installed.
-- **Lines up the 5-hour usage windows** — given your work hours, the app sends a tiny call (`claude -p ok --model haiku`, the "ping") at set times so the afternoon and the nightly jobs each start with a fresh 5-hour window. A timeline in Settings shows the day.
-- **Warns about jobs in hours that affect work** — such jobs are red in the jobs panel and on the timeline. The plugin refuses a new job in those hours once, with the reason and the hours that have no effect; asking again within 30 minutes goes through.
 - **Remote jobs session** — after work, see every job and give its session instructions from the Claude mobile app or claude.ai/code. Turn it on and off from the same button.
 - **Delete a job** — from its card; the session that owns the job deletes it.
 
@@ -380,23 +404,47 @@ MIT — [LICENSE](LICENSE)
 
 ## 한국어
 
-**퇴근하세요. 예약 작업은 clock-out 이 지킵니다.**
+**퇴근하세요. 예약 작업은 clock-out 이 지키고, 사용량 초기화 시각은 내가 정합니다.**
 
 터미널, VS Code, JetBrains(IntelliJ 등), Cursor 에서 Claude Code 를 쓰시나요?
 Claude Code 에 "매일 밤 9시에 빌드해 줘" 처럼 건 예약은 그 세션 안에만 살아 있습니다.
 창을 닫으면 조용히 멈추고, Claude 앱 화면에도 나오지 않습니다.
 
-clock-out 은 흩어진 예약을 한 화면에 모아 보여 주고, 꺼진 세션은 예약 시각 직전에 다시 켜 줍니다.
-퇴근 뒤에도 예약 작업이 제시간에 돌아갑니다.
+clock-out 이 하는 일은 두 가지입니다.
+
+- **퇴근 뒤에도 예약이 돕니다.** 흩어진 예약을 한 화면에 모으고, 꺼진 세션은 예약 시각 직전에 다시 켭니다.
+- **5시간 사용량 초기화 시각을 내가 정합니다.** Claude 의 5시간 사용량 창은 그날 첫 메시지를 보낸 시각에 따라 열리므로, 초기화 시각이 매일 제멋대로입니다. 한창 일할 오후에 한도가 차서 기다리는 일이 생깁니다. 초기화 시각을 정해 두면(예: 점심 끝 13:00, 퇴근 18:00) clock-out 이 그 시각에 초기화되도록 맞춥니다. 오후 업무는 0% 에서 시작하고, 야간 예약은 따로 새 5시간을 씁니다.
 
 - **한눈에** — 모든 세션의 예약과 다음 실행 시각을 상태바와 예약 창에서 확인
 - **알아서** — 꺼진 세션을 예약 몇 분 전에 깨우고, 7일 만료 전에 예약을 다시 걸어 줌
-- **토큰까지** — 출근 때 사용량 0% 로 시작하도록 초기화 시각을 맞추고, 예약을 걸어도 되는 시간을 알려 줌
+- **초기화 시각 지정** — 5시간 사용량이 내가 정한 시각에 초기화되도록 맞추고, 그 계획을 흐트러뜨리는 예약 시간을 알려 줌
 - **어디서나** — 퇴근 뒤 휴대폰 Claude 앱에서 예약 현황을 보고, 그 야간작업에 지시하거나 수정
 
 ![상태바](docs/screenshots/ko-statusbar.png)
 
 ![예약 창](docs/screenshots/ko-schedule.png)
+
+### 사용량 초기화 시각 정하기
+
+Claude 사용량은 5시간 단위 창으로 쌓입니다. 창은 첫 호출이 있었던 시각의 정시에 열리고 5시간 뒤 초기화됩니다. 그냥 두면 초기화 시각은 그날 일을 시작한 시각에 따라 정해집니다.
+
+| 하루 | 창을 연 호출 | 초기화 |
+| --- | --- | --- |
+| 09:20 에 첫 메시지 | 09:20 | **14:00** — 오전에 한도가 차면 오후 2시까지 대기 |
+| clock-out, 기본 근무시간 | 08:05 핑 | **13:00**(점심 끝) · **18:00**(퇴근) |
+
+**동작 방식** — 원하는 초기화 시각마다, 그 5시간 전 정시 5분에 아주 작은 호출(`claude -p ok --model haiku`, 이하 *정렬 핑*)을 한 번 보냅니다. 이 호출이 그 정시에 창을 열어, 창이 정확히 내가 정한 시각에 끝납니다. 핑이 쓰는 사용량은 거의 없습니다.
+
+**시각은 내가 정합니다** — **설정 → 근무시간과 토큰 초기화** 에서
+
+- **자동** — 점심 끝과 그 5시간 뒤(근무 09:00–18:00, 점심 12:00–13:00 이면 13:00 · 18:00, 핑 08:05 · 13:05)
+- **직접 지정** — 원하는 정시를 골라 추가. 앞 초기화 뒤 5시간이 안 되는 시각은 일어날 수 없어서 빨간 취소선으로 표시
+
+**계획을 지킵니다** — 24시간 타임라인에 5시간 창, 초기화 시각, 핑(⚡), 예약이 그려집니다. 초기화를 밀어내는 시간대는 빨갛게 칠해집니다. 예를 들어 04:10 예약은 04:00–09:00 창을 열어 08:05 핑이 새 창을 열지 못하고, 13:00 초기화가 14:00 으로 밀립니다. 예약 창에도 그런 예약이 표시되고, 플러그인은 그 시간에 새 예약을 걸 때 한 번 거절하며 이유와 영향 없는 시간을 알려 줍니다(30분 안에 다시 요청하면 걸립니다).
+
+![근무시간과 토큰 초기화](docs/screenshots/ko-settings-timeline.png)
+
+핑 시각에 PC 가 켜져 있어야 합니다(연동 점검의 **절전 끄기** 를 쓰세요).
 
 ### 빠른 시작
 
@@ -404,7 +452,7 @@ clock-out 은 흩어진 예약을 한 화면에 모아 보여 주고, 꺼진 세
 2. 이어서 뜨는 **연동 점검** 에서 빨간 항목의 버튼을 누릅니다. 보통은 **플러그인 설치** 하나면 됩니다.
 3. Claude Code 세션을 새로 열고 평소처럼 예약을 겁니다. 예: `"매일 21:03 에 develop 을 pull 해 줘"`. 상태바의 **예약** 을 눌러 확인합니다. 세션을 꺼도 예약 시각 전에 앱이 다시 켭니다.
 
-토큰 초기화가 하루 일과에 맞도록 설정에 근무시간을 넣으세요.
+4. **설정 → 근무시간과 토큰 초기화** 에서 근무시간을 넣고, **자동** 을 두거나 **직접 지정** 으로 초기화 시각을 고릅니다. 다음 날부터 그 시각에 사용량이 초기화됩니다.
 
 ### 왜 clock-out 인가
 
@@ -421,6 +469,8 @@ Claude Code 에서 세션이 꺼져도 도는 예약은 이미 있습니다. 그
 
 ### 무엇을 해 주나요
 
+- **5시간 사용량 초기화 시각 지정** — 초기화 시각을 **자동**(점심 끝과 그 5시간 뒤) 또는 **직접 지정**(원하는 정시)으로 정합니다. 앱이 각 초기화 5시간 전에 아주 작은 호출(`claude -p ok --model haiku`, 이하 "정렬 핑")을 보내 창이 정확히 그 시각에 끝나게 합니다. 오후 업무는 0% 에서 시작하고, 퇴근 뒤 야간 예약은 따로 새 5시간을 씁니다. 설정의 타임라인에서 하루가 어떻게 흘러가는지 그림으로 확인합니다. 자세한 설명: [사용량 초기화 시각 정하기](#사용량-초기화-시각-정하기).
+- **근무에 영향을 주는 시간의 예약 경고** — 어떤 시간에 도는 예약은 출근 때 사용량이 0% 에서 시작하지 못하게 하거나 초기화 시각을 밀어냅니다. 그런 예약은 예약 창과 타임라인에서 빨갛게 표시하고, 플러그인은 그 시간에 새 예약을 걸 때 한 번 거절하며 이유와 영향 없는 시간을 알려 줍니다. 같은 요청을 30분 안에 다시 하면 그대로 걸립니다.
 - **모든 세션의 예약을 한 창에** — 각 세션이 건 예약(`CronCreate`, Claude Code 가 세션 안에서 예약을 거는 도구)을 세션별로 모아, 실제 다음 실행 시각·7일 만료까지 남은 날·마지막 실행 결과(✓/✗, 걸린 시간, 답 첫 줄)와 함께 보여 줍니다.
 - **꺼진 세션 깨우기** — 예약 10분 전에 그 세션이 꺼져 있으면 백그라운드로 다시 켭니다(`claude --bg --resume <세션 id>`). 다시 켜진 세션은 대화 기록에서 예약을 되살립니다. 근무 요일에는 퇴근 5분 전에 예약이 남은 꺼진 세션을 한 번에 켭니다(자동 깨우기 제외 예약만 남은 세션과 깨우기가 차단된 세션은 빼고).
 - **7일 만료 전에 다시 걸기** — Claude Code 의 반복 예약은 건 지 7일이 지나면 사라집니다. 만료 24시간 전에 그 세션이 예약을 스스로 지우고 다시 겁니다. 세션이 꺼져 있으면 만료 하루 전에 깨워서 하게 합니다.
@@ -430,8 +480,6 @@ Claude Code 에서 세션이 꺼져도 도는 예약은 이미 있습니다. 그
 - **세션 id 를 누르면 다시 여는 명령 복사** — 켜져 있으면 `claude attach <id>`, 꺼져 있으면 작업 폴더에서 `claude --resume <id>`(PowerShell · cmd 각각).
 - **끌고 숨기고 우클릭하는 상태바** — 사용량과 다음 예약을 항상 위에 떠 있는 한 줄로 보여 줍니다. 버튼 밖 아무 곳이나 끌어 옮기고, 더블클릭하면 작은 배지(상태 · 5시간 사용률 · 예약 수)로 접히며, 트레이 아이콘으로 숨길 수 있으며, 새로고침 · 원격 모니터링 · 설정 · 연동 점검 · 사용설명서는 우클릭 메뉴에 있습니다.
 - **새 버전 알림** — 하루 한 번 GitHub 에서 새 릴리스가 있는지 확인해 알려 줍니다. 내려받거나 설치하지 않습니다.
-- **5시간 사용량 초기화 맞추기** — Claude 사용량은 5시간 단위 창으로 쌓였다가 초기화됩니다. 근무시간을 알려 주면 정해진 시각에 아주 작은 호출(`claude -p ok --model haiku`, 이하 "핑")을 보내, 오후 업무와 퇴근 뒤 야간 예약이 각각 새 5시간으로 시작하게 합니다. 설정의 타임라인에서 하루가 어떻게 흘러가는지 그림으로 확인합니다.
-- **근무에 영향을 주는 시간의 예약 경고** — 어떤 시간에 도는 예약은 출근 때 사용량이 0% 에서 시작하지 못하게 하거나 초기화 시각을 밀어냅니다. 그런 예약은 예약 창과 타임라인에서 빨갛게 표시하고, 플러그인은 그 시간에 새 예약을 걸 때 한 번 거절하며 이유와 영향 없는 시간을 알려 줍니다. 같은 요청을 30분 안에 다시 하면 그대로 걸립니다.
 - **원격 예약 작업 세션** — 퇴근 뒤 휴대폰 Claude 앱이나 claude.ai/code 에서 모든 예약을 보고 그 세션에 지시합니다. 켠 버튼으로 다시 끕니다.
 - **예약 삭제** — 예약 카드의 삭제 버튼으로 지웁니다. 삭제는 그 예약을 가진 세션이 직접 합니다.
 
