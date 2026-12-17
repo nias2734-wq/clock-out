@@ -13,7 +13,7 @@
   <a href="#설치"><img src="https://img.shields.io/badge/Claude%20Code-plugin%20%2B%20desktop%20app-7c3aed" alt="Claude Code 플러그인 + 데스크톱 앱"></a>
 </p>
 
-<p align="center"><a href="README.md">English</a> · <b>한국어</b></p>
+<p align="center"><a href="README.md">English</a> · <b>한국어</b> · <a href="README.ja.md">日本語</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.es.md">Español</a> · <a href="README.pt-BR.md">Português</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a></p>
 
 <p align="center"><a href="https://github.com/nias2734-wq/clock-out/releases/latest">다운로드</a> · <a href="CHANGELOG.md">변경 내역</a> · <a href="CONTRIBUTING.md#한국어">기여하기</a></p>
 

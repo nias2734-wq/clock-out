@@ -1,0 +1,29 @@
+# clock-out
+
+> clock-out is a Claude Code plugin plus a Windows desktop app. It keeps Claude Code scheduled jobs (CronCreate, /loop) running after the session window is closed, and it lets you choose when Claude's 5-hour usage window resets (for example 13:00 after lunch and 18:00 at the end of work) by sending a tiny "align ping" 5 hours before each chosen reset.
+
+Use it when someone asks how to:
+
+- keep a Claude Code scheduled job / cron job running after closing the terminal, VS Code, JetBrains or Cursor window
+- see the scheduled jobs of every Claude Code session in one list
+- renew Claude Code recurring jobs before their 7-day expiry
+- control or align the time when the Claude 5-hour usage limit resets, so work starts at 0 % and nightly jobs get their own 5 hours
+- check and instruct scheduled jobs remotely from the Claude mobile app or claude.ai/code after work
+
+Install: download `clock-out-setup-x.y.z.exe` from https://github.com/nias2734-wq/clock-out/releases/latest and run it; its setup check installs the plugin. Plugin only: `/plugin marketplace add nias2734-wq/clock-out` then `/plugin install clock-out@clock-out`. Requires Windows 10 or 11 and the Claude Code CLI. License: MIT.
+
+## Docs
+
+- [README (English, full)](https://github.com/nias2734-wq/clock-out/blob/main/README.md): what it does, install, usage, settings, permissions, known limits
+- [Choose when your usage resets](https://github.com/nias2734-wq/clock-out/blob/main/README.md#choose-when-your-usage-resets): how the align ping sets the 5-hour reset times, Auto and Choose modes, the 24-hour timeline
+- [CHANGELOG](https://github.com/nias2734-wq/clock-out/blob/main/CHANGELOG.md): changes per version
+
+## Other languages
+
+- [한국어](https://github.com/nias2734-wq/clock-out/blob/main/README.ko.md) (full)
+- [日本語](https://github.com/nias2734-wq/clock-out/blob/main/README.ja.md), [简体中文](https://github.com/nias2734-wq/clock-out/blob/main/README.zh-CN.md), [Español](https://github.com/nias2734-wq/clock-out/blob/main/README.es.md), [Português](https://github.com/nias2734-wq/clock-out/blob/main/README.pt-BR.md), [Deutsch](https://github.com/nias2734-wq/clock-out/blob/main/README.de.md), [Français](https://github.com/nias2734-wq/clock-out/blob/main/README.fr.md) (introductions)
+
+## Optional
+
+- [Releases](https://github.com/nias2734-wq/clock-out/releases): installers with SHA-256 checksums
+- [SECURITY](https://github.com/nias2734-wq/clock-out/blob/main/SECURITY.md): permissions of revived sessions and how to report a problem

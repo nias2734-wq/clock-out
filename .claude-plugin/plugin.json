@@ -1,7 +1,7 @@
 {
   "name": "clock-out",
   "version": "0.16.2",
-  "description": "Keeps CronCreate schedules alive: records every session's jobs, renews expiring ones, revives stopped sessions, and shows them all in /clock-out.",
+  "description": "Keeps Claude Code scheduled jobs (CronCreate) running after the session is closed: one list of every session's jobs, renewal before the 7-day expiry, revival of stopped sessions. With the Windows app you also choose when the 5-hour usage resets.",
   "author": {
     "name": "nias2734-wq",
     "url": "https://github.com/nias2734-wq"
@@ -12,9 +12,16 @@
   "keywords": [
     "cron",
     "schedule",
+    "scheduler",
     "CronCreate",
+    "loop",
     "background",
-    "resume"
+    "resume",
+    "usage-limit",
+    "rate-limit",
+    "5-hour-reset",
+    "remote-control",
+    "windows"
   ],
   "userConfig": {
     "usageWidget": {
