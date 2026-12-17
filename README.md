@@ -151,7 +151,7 @@ The plugin alone records jobs, lists them with `/clock-out`, and renews them bef
 /clock-out:install
 ```
 
-Its options are in `/config` → clock-out (revive lead 10 min, re-register lead 24 h, daily revive 17:55, weekdays only on, legacy transcript scan off). With the app, the app's settings are used instead. The status bar, the jobs panel, run modes (Notify / Open on screen), cleanup and the remote jobs session need the app.
+Its options are in `/config` → clock-out (revive lead 10 min, re-register lead 24 h, daily revive 17:55, weekdays only on, legacy transcript scan off). With the app, the app's settings are used instead. The status bar, the jobs panel, run modes (Notify / Open on screen), cleanup and the remote jobs session need the app. Until the app has run on the PC, `/clock-out` ends with one line linking to its download.
 
 ### Do not mix the two ways
 

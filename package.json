@@ -1,6 +1,6 @@
 {
   "name": "clock-out",
-  "version": "0.16.2",
+  "version": "0.16.3",
   "private": true,
   "description": "Claude Code plugin: keeps CronCreate schedules alive across session restarts",
   "author": "nias2734-wq",

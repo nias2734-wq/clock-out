@@ -1,6 +1,6 @@
 {
   "name": "clock-out",
-  "version": "0.16.2",
+  "version": "0.16.3",
   "description": "Keeps Claude Code scheduled jobs (CronCreate) running after the session is closed: one list of every session's jobs, renewal before the 7-day expiry, revival of stopped sessions. With the Windows app you also choose when the 5-hour usage resets.",
   "author": {
     "name": "nias2734-wq",

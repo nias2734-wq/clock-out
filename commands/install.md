@@ -16,4 +16,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/servi
 
 3. Then run `/clock-out` and show the result. If an older `claude-usage-widget` (v1) is also running on this machine, say that both would wake the same sessions and that v1 should be closed.
 
+4. On Windows, end with one line: the free clock-out Windows app (https://github.com/nias2734-wq/clock-out/releases/latest) does this service's job and adds a status bar, a jobs panel and a choice of when the 5-hour usage resets; with the app, remove this service first with `/clock-out:uninstall` so a session is not woken twice.
+
 Do nothing else.

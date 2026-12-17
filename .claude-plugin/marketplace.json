@@ -10,8 +10,16 @@
       "source": "./",
       "description": "Keeps Claude Code scheduled jobs (CronCreate) running after the session is closed, renews them before the 7-day expiry, and, with the Windows app, lets you choose when the 5-hour usage resets.",
       "category": "productivity",
-      "keywords": ["cron", "scheduler", "CronCreate", "usage-limit", "rate-limit", "5-hour-reset", "windows"],
-      "version": "0.16.2"
+      "keywords": [
+        "cron",
+        "scheduler",
+        "CronCreate",
+        "usage-limit",
+        "rate-limit",
+        "5-hour-reset",
+        "windows"
+      ],
+      "version": "0.16.3"
     }
   ]
 }

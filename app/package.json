@@ -1,7 +1,7 @@
 {
   "name": "clock-out-app",
   "productName": "clock-out",
-  "version": "0.16.2",
+  "version": "0.16.3",
   "description": "Clock out. Your Claude Code schedules keep working. Desktop app: status bar, schedule list, session revival.",
   "main": "./out/main/index.js",
   "private": true,

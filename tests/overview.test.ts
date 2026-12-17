@@ -64,6 +64,24 @@ test('/clock-out lists sessions by next run with state, real next time, expiry a
   expect(text).toContain('(pane not drawn: no surface in test)')
 })
 
+test('/clock-out points a Windows user without the app to its download, and stays quiet once the app has run', async ($, on) => {
+  const files = fixture(on)
+  mock.env(on, { HOME: '/home/alice', OS: 'Windows_NT' })
+  on('session.id', () => ({ value: OWN }))
+  on('session.cwd', () => ({ value: '/home/alice/here' }))
+  const clock = mock.clock(on)
+  await clock.set(NOW)
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+
+  const before = (await runCommand($, 'clock-out')).text ?? ''
+  expect(before).toContain('Tip: the free clock-out Windows app')
+  expect(before).toContain('https://github.com/nias2734-wq/clock-out/releases/latest')
+
+  files.set('/home/alice/.claude/clock-out/app.log', 'started')
+  const after = (await runCommand($, 'clock-out')).text ?? ''
+  expect(after).not.toContain('Tip:')
+})
+
 test('/clock-out hide toggles dismissed on a stopped session and refuses a running one', async ($, on) => {
   const files = fixture(on)
   session(on)

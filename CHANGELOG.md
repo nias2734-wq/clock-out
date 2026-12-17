@@ -4,6 +4,12 @@ One version for the plugin and the desktop app. `node scripts/version.js <x.y.z>
 `node scripts/version.js --check` verifies it. Each release is tagged `v<x.y.z>`.
 Versioning: **minor** for new features, **patch** for fixes only.
 
+## 0.16.3 (2026-12-17)
+
+- **The plugin points to the Windows app.** On Windows, until the app has run on the PC (no `app.log`, `app-settings.json` or `app-state.json` in `<config>/clock-out`), `/clock-out` ends with one line linking to the app's download. `/clock-out:install` ends with the same link and says to remove the service first when switching to the app. Only a link: nothing is downloaded.
+- **Plugin listing:** the descriptions in `plugin.json` and `marketplace.json` name both features (jobs that keep running, choosing when the 5-hour usage resets), with more keywords.
+- **Docs:** README introductions in Japanese, Chinese, Spanish, Portuguese, German and French (`scripts/readme-i18n.py`); a demo GIF at the top of every README (`scripts/demo-gif.py`); `llms.txt` for AI search; a landing page (`docs/index.html`, GitHub Pages); `CODE_OF_CONDUCT.md`. The app's install folder now also carries `README.ko.md`.
+
 ## 0.16.2 (2026-12-17)
 
 - **The installer looks like clock-out now.** It showed the stock blue picture of a laptop, and the picture was stretched out of shape in a Korean window (its panel is 191×290 there, 164×314 in English) with jagged edges. The installer and uninstaller now use the app's night-sky art and icon. The art is kept at three times its size, and `app/build/installer.nsh` fits it to the panel the window really has when it opens: it trims the edges to the panel's shape and scales it down smoothly (Windows HALFTONE), so it stays sharp in any language and at screen scales up to 300%. `python scripts/installer-art.py` makes the art again.

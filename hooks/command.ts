@@ -1,6 +1,6 @@
 import type { EngineInterface, On } from 'claude-code'
 
-import { readAppState } from './appState'
+import { appHint, readAppState } from './appState'
 import { buildOverview, formatOverview, refreshOverview } from './overview'
 import { reregisterExpiring } from './reregister'
 import { findSessionId, reviveSession } from './revive'
@@ -64,6 +64,8 @@ export function registerCommand(on: On, expiryLeadMs: number): void {
     const overview = await refreshOverview($)
     const now = await $.clock.now()
     let text = formatOverview(overview, now)
+    const hint = await appHint($)
+    if (hint !== undefined) text += `\n\n${hint}`
     try {
       const opened = await $.ui.open({ id: PANE_ID, title: 'Schedule' })
       if (!opened.isPlaced) text += `\n(pane not drawn: ${opened.reason})`

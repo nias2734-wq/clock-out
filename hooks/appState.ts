@@ -34,6 +34,26 @@ export async function readAppState($: EngineInterface): Promise<AppStateFile | u
   }
 }
 
+export const APP_DOWNLOAD_URL = 'https://github.com/nias2734-wq/clock-out/releases/latest'
+
+// Whether the desktop app has run on this PC: it writes app.log on every start, app-settings.json / app-state.json on use
+export async function hasAppRun($: EngineInterface): Promise<boolean> {
+  try {
+    const root = (await clockOutPaths($)).root
+    for (const name of ['app.log', 'app-settings.json', 'app-state.json']) if (await $.fs.exists(`${root}/${name}`)) return true
+    return false
+  } catch {
+    return true   // cannot tell: say nothing rather than advertise to someone who has it
+  }
+}
+
+// One line under /clock-out for a Windows user without the app; undefined elsewhere (the app is Windows-only)
+export async function appHint($: EngineInterface): Promise<string | undefined> {
+  if ((await $.env.get('OS')) !== 'Windows_NT') return undefined
+  if (await hasAppRun($)) return undefined
+  return `Tip: the free clock-out Windows app adds a status bar, a jobs panel and lets you choose when the 5-hour usage resets: ${APP_DOWNLOAD_URL}`
+}
+
 // bgSince / remoteSince of a session: the session file's value, else the app's
 export async function backgroundOf($: EngineInterface, sessionId: string, file: { bgSince?: number; remoteSince?: number } | undefined): Promise<{ bgSince?: number; remoteSince?: number }> {
   const app = (await readAppState($))?.sessions[sessionId]
