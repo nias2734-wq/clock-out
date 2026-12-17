@@ -4,6 +4,11 @@ One version for the plugin and the desktop app. `node scripts/version.js <x.y.z>
 `node scripts/version.js --check` verifies it. Each release is tagged `v<x.y.z>`.
 Versioning: **minor** for new features, **patch** for fixes only.
 
+## 0.16.2 (2026-12-17)
+
+- **The installer looks like clock-out now.** It showed the stock blue picture of a laptop, and the picture was stretched out of shape in a Korean window (its panel is 191×290 there, 164×314 in English) with jagged edges. The installer and uninstaller now use the app's night-sky art and icon. The art is kept at three times its size, and `app/build/installer.nsh` fits it to the panel the window really has when it opens: it trims the edges to the panel's shape and scales it down smoothly (Windows HALFTONE), so it stays sharp in any language and at screen scales up to 300%. `python scripts/installer-art.py` makes the art again.
+- No change to the app or the plugin.
+
 ## 0.16.1 (2026-12-17)
 
 Fixes only. A full review of the code found them; each one was checked by a second reviewer (Codex) before it was changed, and the fixes were reviewed once more.

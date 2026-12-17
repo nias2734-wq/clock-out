@@ -354,6 +354,7 @@ npx tsc --noEmit -p .       # type check
 npx vitest run              # app tests
 npm run dev                 # development run
 npm run dist                # installer → app/dist/clock-out-setup-<version>.exe
+python scripts/installer-art.py  # installer art → app/build/ (needs Pillow; only when the art changes)
 ```
 
 ### Capture mode

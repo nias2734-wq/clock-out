@@ -1,7 +1,7 @@
 {
   "name": "clock-out-app",
   "productName": "clock-out",
-  "version": "0.16.1",
+  "version": "0.16.2",
   "description": "Clock out. Your Claude Code schedules keep working. Desktop app: status bar, schedule list, session revival.",
   "main": "./out/main/index.js",
   "private": true,
@@ -65,6 +65,13 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "installerIcon": "resources/icon.ico",
+      "uninstallerIcon": "resources/icon.ico",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "include": "build/installer.nsh",
+      "shortcutName": "clock-out",
       "perMachine": false
     },
     "artifactName": "clock-out-setup-${version}.exe",
