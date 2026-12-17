@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>clock-out — Claude Code jobs that keep running, and a 5-hour usage reset you choose</title>
+<meta name="description" content="clock-out is a Claude Code plugin and Windows app. Scheduled jobs (CronCreate, /loop) keep running after you close the session, and you choose when Claude's 5-hour usage window resets.">
+<meta name="keywords" content="Claude Code, Claude Code plugin, CronCreate, scheduled jobs, cron, 5-hour usage limit, usage reset, rate limit, Windows">
+<link rel="canonical" href="https://nias2734-wq.github.io/clock-out/">
+<link rel="icon" href="https://raw.githubusercontent.com/nias2734-wq/clock-out/main/app/resources/icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="clock-out — Claude Code jobs that keep running after you clock out">
+<meta property="og:description" content="Scheduled Claude Code jobs survive closed sessions, and you choose when the 5-hour usage resets. Plugin + Windows app, MIT.">
+<meta property="og:url" content="https://nias2734-wq.github.io/clock-out/">
+<meta property="og:image" content="https://raw.githubusercontent.com/nias2734-wq/clock-out/main/docs/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "clock-out",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "description": "Claude Code plugin and Windows app: scheduled jobs keep running after the session is closed, and you choose when the 5-hour usage resets.",
+  "url": "https://nias2734-wq.github.io/clock-out/",
+  "downloadUrl": "https://github.com/nias2734-wq/clock-out/releases/latest",
+  "license": "https://opensource.org/licenses/MIT",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+  "codeRepository": "https://github.com/nias2734-wq/clock-out"
+}
+</script>
+<style>
+  :root { --ink: #1c1838; --sub: #5b5675; --line: #e3e0ef; --bg: #f6f4fc; --night: #241c52; --moon: #ffcc4d; --link: #5b3fd6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.6 "Segoe UI", system-ui, -apple-system, "Malgun Gothic", sans-serif; color: var(--ink); background: #fff; }
+  a { color: var(--link); }
+  header { background: var(--night); color: #fff; text-align: center; padding: 56px 20px 48px; }
+  header img { width: 96px; height: 96px; }
+  header h1 { margin: 12px 0 8px; font-size: 40px; letter-spacing: -0.5px; }
+  header p { margin: 0 auto; max-width: 640px; font-size: 19px; color: #ddd8f5; }
+  .cta { margin-top: 28px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 11px 22px; border-radius: 8px; font-weight: 600; text-decoration: none; }
+  .btn-main { background: var(--moon); color: var(--night); }
+  .btn-sub { border: 1px solid #6f66a8; color: #fff; }
+  .langs { margin-top: 20px; font-size: 14px; }
+  .langs a { color: #c9c2f0; margin: 0 4px; }
+  main { max-width: 960px; margin: 0 auto; padding: 0 20px 64px; }
+  .demo { display: block; width: 100%; max-width: 860px; margin: -24px auto 0; border-radius: 10px; border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(36, 28, 82, .16); background: var(--bg); }
+  h2 { font-size: 26px; margin: 56px 0 12px; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; margin-top: 20px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 20px 22px; background: var(--bg); }
+  .card h3 { margin: 0 0 8px; font-size: 19px; }
+  .card p { margin: 0; color: var(--sub); }
+  table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 15px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  th { background: var(--bg); }
+  ol li, ul li { margin: 6px 0; }
+  code { background: var(--bg); padding: 1px 6px; border-radius: 4px; font-size: 14px; }
+  .shot { width: 100%; max-width: 744px; display: block; margin: 16px auto; border: 1px solid var(--line); border-radius: 8px; }
+  footer { border-top: 1px solid var(--line); text-align: center; padding: 24px; color: var(--sub); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="https://raw.githubusercontent.com/nias2734-wq/clock-out/main/app/resources/icon.png" alt="clock-out icon">
+  <h1>clock-out</h1>
+  <p>Clock out. Your Claude Code schedules keep working — and your usage resets when you choose.</p>
+  <div class="cta">
+    <a class="btn btn-main" href="https://github.com/nias2734-wq/clock-out/releases/latest">Download for Windows</a>
+    <a class="btn btn-sub" href="https://github.com/nias2734-wq/clock-out">View on GitHub</a>
+  </div>
+  <div class="langs">
+    <a href="https://github.com/nias2734-wq/clock-out/blob/main/README.md">English</a>
+    <a href="https://github.com/nias2734-wq/clock-out/blob/main/README.ko.md">한국어</a>
+    <a href="https://github.com/nias2734-wq/clock-out/blob/main/README.ja.md">日本語</a>
+    <a href="https://github.com/nias2734-wq/clock-out/blob/main/README.zh-CN.md">简体中文</a>
+    <a href="https://github.com/nias2734-wq/clock-out/blob/main/README.es.md">Español</a>
+    <a href="https://github.com/nias2734-wq/clock-out/blob/main/README.pt-BR.md">Português</a>
+    <a href="https://github.com/nias2734-wq/clock-out/blob/main/README.de.md">Deutsch</a>
+    <a href="https://github.com/nias2734-wq/clock-out/blob/main/README.fr.md">Français</a>
+  </div>
+</header>
+
+<main>
+  <img class="demo" src="demo.gif" alt="clock-out demo: jobs of every session, revived sessions, choosing the usage reset time, remote monitoring">
+
+  <h2>Two things clock-out does for you</h2>
+  <p>A job you schedule in Claude Code ("build every night at 9") lives only inside that session. Close the terminal, VS Code, JetBrains or Cursor window and it stops silently.</p>
+  <div class="two">
+    <div class="card">
+      <h3>Your jobs run after you leave</h3>
+      <p>Every session's jobs in one list. A stopped session is woken in the background 10 minutes before its job, and recurring jobs are renewed before their 7-day expiry.</p>
+    </div>
+    <div class="card">
+      <h3>You choose when the 5-hour usage resets</h3>
+      <p>Pick the reset times — say 13:00 after lunch and 18:00 at the end of work. The afternoon starts at 0 %, and nightly jobs get their own fresh 5 hours.</p>
+    </div>
+  </div>
+
+  <h2>Choose when your usage resets</h2>
+  <p>Claude usage adds up in 5-hour windows. A window opens on the hour of the first call and resets 5 hours later — so without a plan, the reset lands wherever your day happened to start.</p>
+  <table>
+    <tr><th>Your day</th><th>Window opened by</th><th>Reset</th></tr>
+    <tr><td>First message at 09:20</td><td>09:20</td><td><b>14:00</b> — limit hit late morning, wait until afternoon</td></tr>
+    <tr><td>clock-out, default work hours</td><td>ping at 08:05</td><td><b>13:00</b> (lunch ends) and <b>18:00</b> (work ends)</td></tr>
+  </table>
+  <p>For each reset time you want, the app sends one tiny call (<code>claude -p ok --model haiku</code>) 5 hours earlier, at five past the hour. That call opens the window on that hour, so it ends exactly at your time. A 24-hour timeline shows the windows, the pings and your jobs, and warns about a job that would move your reset.</p>
+  <img class="shot" src="screenshots/settings-timeline.png" alt="Settings: work hours and token resets with the 24-hour timeline">
+
+  <h2>Quick start</h2>
+  <ol>
+    <li>Download <code>clock-out-setup-x.y.z.exe</code> from <a href="https://github.com/nias2734-wq/clock-out/releases/latest">Releases</a> and run it.</li>
+    <li>In the setup check that opens, press <b>Install plugin</b> (and any other red item).</li>
+    <li>Schedule in Claude Code as usual — <code>"pull develop every day at 21:03"</code> — and close the session. The app wakes it before the job.</li>
+    <li>Open <b>Settings → Work hours and token resets</b>, enter your hours, keep <b>Auto</b> or <b>Choose</b> reset times.</li>
+  </ol>
+  <p>Plugin only: <code>/plugin marketplace add nias2734-wq/clock-out</code> then <code>/plugin install clock-out@clock-out</code>.</p>
+
+  <h2>Requirements</h2>
+  <ul>
+    <li>Windows 10 or 11</li>
+    <li>Claude Code CLI, installed and signed in</li>
+    <li>For remote features: a Claude subscription with Remote Control on claude.ai</li>
+  </ul>
+</main>
+
+<footer>
+  MIT License · <a href="https://github.com/nias2734-wq/clock-out">github.com/nias2734-wq/clock-out</a> · Not affiliated with Anthropic.
+</footer>
+</body>
+</html>

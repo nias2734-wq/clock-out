@@ -18,6 +18,8 @@
 
 <p align="center"><a href="https://github.com/nias2734-wq/clock-out/releases/latest">Télécharger</a> · <a href="CHANGELOG.md">Nouveautés</a></p>
 
+<p align="center"><img src="docs/demo.gif" width="800" alt="clock-out demo"></p>
+
 > Cette page est une introduction. La documentation complète se trouve dans le <a href="README.md">README</a> en anglais.
 
 Vous utilisez Claude Code dans un terminal, VS Code, JetBrains ou Cursor ? Une tâche planifiée là (« compile chaque soir à 21 h ») ne vit que dans cette session : fermez la fenêtre et elle s'arrête sans bruit, et l'app Claude ne l'affiche jamais.

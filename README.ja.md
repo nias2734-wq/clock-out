@@ -18,6 +18,8 @@
 
 <p align="center"><a href="https://github.com/nias2734-wq/clock-out/releases/latest">ダウンロード</a> · <a href="CHANGELOG.md">変更履歴</a></p>
 
+<p align="center"><img src="docs/demo.gif" width="800" alt="clock-out demo"></p>
+
 > このページは紹介です。詳しい説明は英語の <a href="README.md">README</a> にあります。
 
 ターミナル、VS Code、JetBrains、Cursor で Claude Code を使っていますか？そこで設定した予約（「毎晩 9 時にビルドして」）はそのセッションの中にしか存在しません。ウィンドウを閉じると黙って止まり、Claude アプリにも表示されません。

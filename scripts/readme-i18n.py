@@ -317,6 +317,8 @@ def page(code, t):
 
 <p align="center"><a href="{REPO}/releases/latest">{t['download']}</a> · <a href="CHANGELOG.md">{t['changelog']}</a></p>
 
+<p align="center"><img src="docs/demo.gif" width="800" alt="clock-out demo"></p>
+
 > {t['note']}
 
 {t['problem']}

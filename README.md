@@ -17,6 +17,8 @@
 
 <p align="center"><a href="https://github.com/nias2734-wq/clock-out/releases/latest">Download</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="CONTRIBUTING.md">Contributing</a></p>
 
+<p align="center"><img src="docs/demo.gif" width="800" alt="clock-out demo: jobs of every session, revived sessions, choosing the usage reset time, remote monitoring"></p>
+
 Using Claude Code in a terminal, VS Code, JetBrains or Cursor? A job you schedule there ("build every night at 9")
 lives only inside that session: close the window and it silently stops, and the Claude app never shows it.
 

@@ -17,6 +17,8 @@
 
 <p align="center"><a href="https://github.com/nias2734-wq/clock-out/releases/latest">다운로드</a> · <a href="CHANGELOG.md">변경 내역</a> · <a href="CONTRIBUTING.md#한국어">기여하기</a></p>
 
+<p align="center"><img src="docs/demo.ko.gif" width="800" alt="clock-out 시연: 모든 세션의 예약, 세션 되살리기, 사용량 초기화 시각 지정, 원격 확인"></p>
+
 
 터미널, VS Code, JetBrains(IntelliJ 등), Cursor 에서 Claude Code 를 쓰시나요?
 Claude Code 에 "매일 밤 9시에 빌드해 줘" 처럼 건 예약은 그 세션 안에만 살아 있습니다.

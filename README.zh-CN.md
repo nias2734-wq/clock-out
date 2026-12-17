@@ -18,6 +18,8 @@
 
 <p align="center"><a href="https://github.com/nias2734-wq/clock-out/releases/latest">下载</a> · <a href="CHANGELOG.md">更新日志</a></p>
 
+<p align="center"><img src="docs/demo.gif" width="800" alt="clock-out demo"></p>
+
 > 本页是简介。完整文档请看英文 <a href="README.md">README</a>。
 
 你在终端、VS Code、JetBrains 或 Cursor 里用 Claude Code 吗？在那里设置的定时任务（"每晚 9 点构建"）只存在于那个会话中：关掉窗口它就会悄悄停止，Claude 应用里也看不到。

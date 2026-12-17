@@ -18,6 +18,8 @@
 
 <p align="center"><a href="https://github.com/nias2734-wq/clock-out/releases/latest">Download</a> · <a href="CHANGELOG.md">Änderungen</a></p>
 
+<p align="center"><img src="docs/demo.gif" width="800" alt="clock-out demo"></p>
+
 > Diese Seite ist eine Einführung. Die vollständige Dokumentation steht im englischen <a href="README.md">README</a>.
 
 Du nutzt Claude Code im Terminal, in VS Code, JetBrains oder Cursor? Ein dort geplanter Job („jede Nacht um 21 Uhr bauen") lebt nur in dieser Sitzung: Schließt du das Fenster, stoppt er still, und die Claude-App zeigt ihn nie an.
